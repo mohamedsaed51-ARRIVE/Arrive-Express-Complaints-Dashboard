@@ -5391,12 +5391,12 @@ function fieldSelectId(suf, key){ return `cValue_${suf}__${key}`; }
 // Each panel's chosen Compare-By field values are then AND'ed on TOP of that base,
 // so a comparison is always: Global Filters + Left selections  vs.
 // Global Filters + Right selections.
-function getCompareBaseRows(){
-  return typeof getFiltered === 'function' ? getFiltered() : DATA.slice();
+function getCompareBaseRows(opts){
+  return typeof getFiltered === 'function' ? getFiltered(opts) : DATA.slice();
 }
 
-function getFilteredForPanel(suf){
-  const base = getCompareBaseRows();
+function getFilteredForPanel(suf, opts){
+  const base = getCompareBaseRows(opts);
   const activeFields = getActiveCompareFields();
   if(!activeFields.length) return base;
   return base.filter(d => activeFields.every(key=>{
@@ -6738,14 +6738,14 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       table(s, ['الفرع','عدد الشكاوى','مبلغ التعويض (ج.م)','نسبة قبول التعويض','الحالات المفتوحة','الالتزام بمهلة التحقيق'], g.map(x=>[x.k, N(x.n), `${N(Math.round(x.comp))} (${pc(x.comp,S.comp)})`, x.n ? `${N1(x.acc/x.n*100)}%` : '—', `${N(x.open)} (${pc(x.open,x.n)})`, x.res.pct==null ? '—' : `${N1(x.res.pct)}%`]), { x:0.9, y:1.6, w:11.54, rowH:0.42, fs:11, colW:[2.4,1.5,2.4,1.7,1.8,1.74] });
       const top = g.slice().sort((a,b)=>b.comp-a.comp)[0];
       insight(s, top.comp>0 ? `أعلى فرع في مبلغ التعويضات هو «${top.k}» بمبلغ ${N(Math.round(top.comp))} ج.م (${pc(top.comp,S.comp)} من الإجمالي).` : 'لا توجد مبالغ تعويض مسجّلة للفروع المعروضة.', 5.75, 0.55);
-      note(s, `أعلى ${N(g.length)} فروع في عدد الشكاوى. نسبة القبول والمفتوحة من إجمالي شكاوى الفرع.`, 6.45);
+      note(s, `${g.length===1?'الفرع الأعلى':'أعلى '+ar3(g.length,'','فرعين','فروع','فرعًا')} في عدد الشكاوى. نسبة القبول والمفتوحة من إجمالي شكاوى الفرع.`, 6.45);
     },
     custTable(rows, S){
       const g = groupStats(rows, d=>String(d.complainant||'').trim(), true).sort((a,b)=>b.n-a.n).slice(0,8);
       if(!g.length) return;
       const s = base('العملاء: قرارات القبول والرفض');
       table(s, ['العميل','عدد الشكاوى','مبلغ التعويض (ج.م)','المقبولة','المرفوضة','نسبة القبول'], g.map(x=>[x.k, N(x.n), `${N(Math.round(x.comp))} (${pc(x.comp,S.comp)})`, N(x.acc), N(x.rej), x.n ? `${N1(x.acc/x.n*100)}%` : '—']), { x:0.9, y:1.6, w:11.54, rowH:0.42, fs:10.5, colW:[3.4,1.4,2.4,1.3,1.3,1.74] });
-      insight(s, `أعلى ${N(g.length)} عملاء يمثلون ${pc(g.reduce((t,x)=>t+x.n,0), S.n)} من إجمالي الشكاوى.`, 5.75, 0.55);
+      insight(s, `${g.length===1?'العميل الأعلى يمثل':'أعلى '+ar3(g.length,'','عميلين','عملاء','عميلًا')+(g.length===2?' يمثلان':' يمثلون')} ${pc(g.reduce((t,x)=>t+x.n,0), S.n)} من إجمالي الشكاوى.`, 5.75, 0.55);
       note(s, 'نسبة القبول = الشكاوى المقبولة ÷ عدد شكاوى العميل.', 6.45);
     },
     slaBranch(rows, S){
@@ -6826,15 +6826,16 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     }
   };
 
-  function buildSingle(kind){
-    const rows = getFiltered();
+  function buildSingle(kind, opt){
+    opt = opt || {};
+    const rows = opt.rows || getFiltered();
     const S = stats(rows);
-    ctxLabel = periodLabel(rows);
+    ctxLabel = opt.name ? `${opt.name} — ${periodLabel(rows)}` : periodLabel(rows);
     const chips = chipsText();
     const refresh = (document.getElementById('headerLastUpdate')||{}).textContent || 'غير محدد بالمصدر';
     const plan = DECK_PLANS[kind] || DECK_PLANS.full;
-    const has = id => plan.slides.includes(id);
-    const baseAll = getFiltered({ignoreTime:true});
+    const has = id => plan.slides.includes(id) && !(opt.noCover && id==='cover') && !(opt.noThanks && id==='thanks');
+    const baseAll = opt.baseAll || getFiltered({ignoreTime:true});
 
     // 1) الغلاف
     let s;
@@ -7005,9 +7006,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
   }
 
   /* ---------- عرض المقارنة (ثلاث لوحات) ---------- */
-  function buildCompare(){
+  function buildCompare(kind){
     const sufs = COMPARE_PANELS.slice();
-    const rowsP = sufs.map(getFilteredForPanel);
+    const rowsP = sufs.map(sf=>getFilteredForPanel(sf));
     const SP = rowsP.map(stats), n = sufs.length;
     const shortOf = suf => { const v = getActiveCompareFields().map(key=>{ const sel = document.getElementById(fieldSelectId(suf, key)); return (sel && sel.value && sel.selectedOptions[0]) ? sel.selectedOptions[0].textContent.trim() : null; }).filter(Boolean).join(' · '); return v || 'الكل'; };
     const names = sufs.map(shortOf);
@@ -7080,6 +7081,20 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     dim('مقارنة أسباب الشكاوى', 'السبب', d=>d.classification, 5, false);
     dim('مقارنة الفروع', 'الفرع', d=>d.branch, 6, false);
     dim('مقارنة العملاء', 'العميل', d=>String(d.complainant||'').trim(), 5, false);
+
+    // تفصيل كل مجموعة: نفس شرائح العرض الشامل (أو النوع المختار) ببيانات اللوحة نفسها
+    sufs.forEach((suf,i)=>{
+      const rows = rowsP[i];
+      const d = pptx.addSlide(); d.background = { color:C.white };
+      d.addShape(pptx.ShapeType.rect, { x:0, y:0, w:13.333, h:0.08, fill:{color:C.teal}, line:{color:C.teal} });
+      d.addImage({ data:LOGO, x:4.85, y:1.5, w:3.63, h:1.06 });
+      d.addText(`القسم ${['الأول','الثاني','الثالث'][i]}: ${names[i]}`, { x:1.17, y:3.0, w:11, h:0.85, fontFace:FONT, fontSize:32, bold:true, color:GROUP_COLORS[i], align:'center', rtlMode:true });
+      d.addText(rows.length ? `التقرير التفصيلي لهذه المجموعة — ${cntShk(rows.length)}` : 'لا توجد بيانات متاحة لهذه المجموعة وفق الفلاتر المحددة', { x:1.5, y:4.0, w:10.3, h:0.45, fontFace:FONT, fontSize:16, color:C.grey, align:'center', rtlMode:true });
+      d.addText('ARRIVE  |  إدارة المراجعة التشغيلية  |  تقرير مقارنة', { x:0.5, y:7.0, w:12.33, h:0.3, fontFace:FONT, fontSize:11, color:C.grey, align:'center', rtlMode:true });
+      if(!rows.length) return;
+      buildSingle(kind, { rows, baseAll:getFilteredForPanel(suf,{ignoreTime:true}), name:names[i], noCover:true, noThanks:true });
+    });
+    ctxLabel = 'تقرير مقارنة';
     thanks(`تقرير مقارنة الشكاوى والتعويضات — ${names.join(' · ')}`);
   }
 
@@ -7103,9 +7118,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       pptx.title = 'تقرير متابعة الشكاوى والتعويضات'; pptx.company = 'ARRIVE'; pptx.author = 'إدارة المراجعة التشغيلية';
       const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
       if(!cmp && !getFiltered().length){ alert('لا توجد بيانات متاحة وفقًا للفلاتر المحددة.'); return; }
-      if(cmp) buildCompare(); else buildSingle(kind);
+      if(cmp) buildCompare(kind); else buildSingle(kind);
       const stamp = new Date().toISOString().slice(0,10);
-      await pptx.writeFile({ fileName:`ARRIVE_Complaints_${cmp?'Comparison':('Deck_'+(DECK_PLANS[kind]?kind:'full'))}_${stamp}.pptx` });
+      await pptx.writeFile({ fileName:`ARRIVE_Complaints_${cmp?'Comparison':'Deck'}_${DECK_PLANS[kind]?kind:'full'}_${stamp}.pptx` });
     }catch(e){ console.error(e); alert('تعذّر إعداد العرض التقديمي. أعد المحاولة بعد تحديث اللوحة.'); }
     finally{ if(btn){ btn.disabled = false; btn.innerHTML = old; } }
   }
@@ -7137,9 +7152,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
   }
   document.getElementById('headerDeck')?.addEventListener('click', ()=>{
     const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
-    if(cmp) generate(); else chooseKind();   // وضع المقارنة له عرض مقارنة واحد
+    chooseKind();   // نفس اختيار النوع في الوضعين؛ في المقارنة يُضاف قسم تفصيلي لكل مجموعة بنفس النوع
   });
-  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind)=>{ pptx = new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=='undefined' && compareModeActive); if(cmp) buildCompare(); else buildSingle(kind); return pptx; } };
+  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind)=>{ pptx = new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=='undefined' && compareModeActive); if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
 })();
 </script>
 
