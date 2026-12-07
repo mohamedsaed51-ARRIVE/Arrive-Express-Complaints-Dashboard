@@ -6662,6 +6662,13 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
 
   /* ---------- أدوات الرسم ---------- */
   let pptx, ctxLabel;
+  // لغة النص عربية في كل المربعات والجداول: PowerPoint يعتمد عليها في اتجاه الأقواس والأرقام والنسب داخل الجمل العربية
+  function newPptx(){
+    const p = new PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.rtlMode = true;
+    const addSlide = p.addSlide.bind(p);
+    p.addSlide = function(o){ const sl = addSlide(o); const at = sl.addText.bind(sl); sl.addText = (t, opts)=>at(t, Object.assign({ lang:'ar-EG' }, opts)); return sl; };
+    return p;
+  }
   function base(title){
     const s = pptx.addSlide();
     s.background = { color:C.white };
@@ -6675,7 +6682,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     s.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius:0.12, fill:{color:C.light}, line:{color:'CFE3EE', width:0.75} });
     s.addText(String(value), { x:x+0.15, y:y+0.42, w:w-0.3, h:0.55, fontFace:FONT, fontSize:28, bold:true, color:valueColor||C.blue, align:'center', rtlMode:true });
     s.addText(label, { x:x+0.15, y:y+h-0.52, w:w-0.3, h:0.46, fontFace:FONT, fontSize:12, color:C.grey, align:'center', valign:'middle', rtlMode:true });
-    if(pill) s.addText(pill.text, { x:x+0.15, y:y+0.1, w:Math.min(1.8, w*0.5), h:0.3, fontFace:FONT, fontSize:11, bold:true, color:C.white, align:'center', valign:'middle', fill:{color:pill.color||C.orange}, rectRadius:0.16, shape:pptx.ShapeType.roundRect });
+    if(pill) s.addText(pill.text, { x:x+0.15, y:y+0.1, w:Math.min(1.8, w*0.5), h:0.3, fontFace:FONT, fontSize:11, bold:true, color:C.white, align:'center', valign:'middle', fill:{color:pill.color||C.orange}, rectRadius:0.16, shape:pptx.ShapeType.roundRect, rtlMode:true });
   }
   function insight(s, text, y, h){
     s.addShape(pptx.ShapeType.roundRect, { x:0.9, y, w:11.54, h:h||0.62, rectRadius:0.1, fill:{color:C.light}, line:{color:'CFE3EE', width:0.75} });
@@ -6686,7 +6693,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
   function table(s, header, body, o){
     o = o || {};
     const n = header.length;
-    const cell = (t, isH, i, last) => ({ text:String(t), options:{ fontFace:FONT, fontSize:o.fs||12, bold:isH||last, color:isH?C.white:C.ink, fill:{color:isH?C.navy:(last?C.light:C.white)}, align:i===0?'right':'center', valign:'middle', border:[{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line}], rtlMode:true } });
+    const cell = (t, isH, i, last) => ({ text:String(t), options:{ fontFace:FONT, fontSize:o.fs||12, bold:isH||last, color:isH?C.white:C.ink, fill:{color:isH?C.navy:(last?C.light:C.white)}, align:i===0?'right':'center', valign:'middle', border:[{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line},{type:'solid',pt:0.5,color:C.line}], rtlMode:true, lang:'ar-EG' } });
     const rows = [header.map((t,i)=>cell(t,true,i)) ].concat(body.map((r,ri)=>r.map((t,i)=>cell(t,false,i,o.totalRow && ri===body.length-1))));
     const rev = rows.map(r=>r.slice().reverse());   // الاتجاه من اليمين لليسار
     const widths = (o.colW || header.map(()=> o.w/n)).slice().reverse();
@@ -7103,7 +7110,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         ['مرفوضة'].concat(SP.map(x=>`${N(x.rej)} (${pc(x.rej,x.n)})`)),
         ['قيد التحقيق'].concat(SP.map(x=>`${N(x.open)} (${pc(x.open,x.n)})`)),
         ['حالات أخرى'].concat(SP.map(x=>`${N(Math.max(0,x.other))} (${pc(Math.max(0,x.other),x.n)})`)),
-        ['تعويضات المقبولة (ج.م)'].concat(rowsP.map(r=>N(amt(r,d=>compDecisionOf(d)==='accepted')))),
+        ['تعويضات الشكاوى المقبولة (ج.م)'].concat(rowsP.map(r=>N(amt(r,d=>compDecisionOf(d)==='accepted')))),
         ['إجمالي التعويضات (ج.م)'].concat(SP.map(x=>N(Math.round(x.comp))))
       ], { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10.5, colW:[1.9].concat(SP.map(()=>(5.94-1.9)/n)), totalRow:true });
       const hi = SP.map((x,i)=>({i, v:x.n?x.acc/x.n*100:null})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v)[0];
@@ -7125,7 +7132,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         const s4 = base(same ? `مقارنة ${monthName(KS[0])} مع الشهر السابق ${monthName(shiftM(KS[0],-1))}` : 'مقارنة كل مجموعة مع الشهر السابق لها');
         barChart(s4, names, [{name: same?monthName(shiftM(KS[0],-1)):'الشهر السابق', values:MP.map(x=>x.prev.n)},{name: same?monthName(KS[0]):'الشهر المختار', values:MP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;' });
         const chg = (a,b) => b ? `${sgn(a-b)}${N1(Math.abs((a-b)/b*100))}%` : '—';
-        table(s4, [same?'المجموعة':'المجموعة (الشهر)','الشكاوى السابق','الشكاوى الحالي','التغيّر','التعويضات السابق','التعويضات الحالي','نسبة القبول الحالي'],
+        table(s4, [same?'المجموعة':'المجموعة (الشهر)','الشكاوى — الشهر السابق','الشكاوى — الشهر الحالي','التغيّر','التعويضات — الشهر السابق','التعويضات — الشهر الحالي','نسبة القبول في الشهر الحالي'],
           MP.map((x,i)=>[(same||names[i].includes(monthName(x.ck)))?names[i]:`${names[i]}\n${monthName(x.ck)}`, N(x.prev.n), N(x.cur.n), chg(x.cur.n,x.prev.n), N(Math.round(x.prev.comp)), N(Math.round(x.cur.comp)), pc(x.cur.acc,x.cur.n)]),
           { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.5,0.9,0.9,0.9,0.9,0.9,0.84] });
         note(s4, 'الشهر حسب تاريخ إضافة الشكوى، بغض النظر عن فلتر الشهر والتاريخ، مع بقية الفلاتر. التغيّر % = (الحالي − السابق) ÷ السابق. التعويضات بالجنيه المصري.', 5.5);
@@ -7145,7 +7152,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         const s5 = base('مقارنة المتابعة الأسبوعية');
         barChart(s5, names, [{name:'الأسبوع السابق', values:WP.map(x=>x.prv.n)},{name:'الأسبوع الأخير', values:WP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;' });
         const df = (a,b) => `${sgn(a-b)}${N(Math.abs(a-b))}`;
-        table(s5, ['المجموعة','الشكاوى السابق','الشكاوى الأخير','التغيّر','التعويضات السابق','التعويضات الأخير'],
+        table(s5, ['المجموعة','الشكاوى — الأسبوع السابق','الشكاوى — الأسبوع الأخير','التغيّر','التعويضات — الأسبوع السابق','التعويضات — الأسبوع الأخير'],
           WP.map((x,i)=>[names[i], N(x.prv.n), N(x.cur.n), df(x.cur.n,x.prv.n), N(Math.round(x.prv.comp)), N(Math.round(x.cur.comp))]),
           { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.7,1.0,1.0,0.9,1.14,1.1] });
         note(s5, `الأسبوع الأخير: ${dd(6)} إلى ${dd(0)} (آخر تاريخ إضافة في البيانات المعروضة)، والسابق: ${dd(13)} إلى ${dd(7)}. بغض النظر عن فلتر الشهر والتاريخ.`, 5.5);
@@ -7158,7 +7165,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       const OP = rowsP.map(r=>{ const a = r.filter(isOpenRow).map(d=>dayNum(d.date_added)==null?null:tn-dayNum(d.date_added)).filter(v=>v!=null&&v>=0); return { n:a.length, late:a.filter(v=>v>RES_SLA_TARGET_DAYS).length, max:a.length?Math.max(...a):null }; });
       if(OP.some(x=>x.n)){
       const s6 = base('مقارنة الشكاوى المفتوحة وأعمارها');
-      barChart(s6, names, [{name:'مفتوحة', values:OP.map(x=>x.n)},{name:`مفتوحة أكثر من ${RES_SLA_TARGET_DAYS} يومًا`, values:OP.map(x=>x.late)}], { x:0.9, y:1.5, w:5.0, h:3.7, colors:[C.blue,C.red], fmt:'#,##0;-#,##0;;' });
+      barChart(s6, names, [{name:'مفتوحة', values:OP.map(x=>x.n)},{name:`مفتوحة أكثر من ${daysTxt(RES_SLA_TARGET_DAYS)}`, values:OP.map(x=>x.late)}], { x:0.9, y:1.5, w:5.0, h:3.7, colors:[C.blue,C.red], fmt:'#,##0;-#,##0;;' });
       table(s6, ['المجموعة','عدد المفتوحة','نسبتها من الشكاوى','المتأخرة عن المهلة','عمر أقدم شكوى (يوم)'],
         OP.map((x,i)=>[names[i], N(x.n), pc(SP[i].open,SP[i].n), N(x.late), x.max==null?'—':N(x.max)]),
         { x:6.1, y:1.55, w:6.34, rowH:0.6, fs:10.5, colW:[1.7,1.0,1.2,1.2,1.24] });
@@ -7224,14 +7231,14 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const cw = (first, total, k) => [first].concat(Array.from({length:k}, ()=>(total-first)/k));
     const dpct = (a,b) => b ? (a-b)/b*100 : null;
     const pillPct = (a,b,lowerBetter) => { const v = dpct(a,b); if(v==null) return null; if(v===0) return {text:'بدون تغيّر', color:C.grey}; return {text:`${v>0?'زيادة':'انخفاض'} ${N1(Math.abs(v))}%`, color: ((v>0)===!lowerBetter) ? C.green : C.red}; };
-    const pillPts = (a,b) => { if(a==null||b==null) return null; const d = a-b; return {text:`${sgn(d)}${N1(Math.abs(d))} نقطة`, color: d>=0?C.green:C.red}; };
+    const pillPts = (a,b) => { if(a==null||b==null) return null; const d = a-b; return {text:`${sgn(d)}${N1(Math.abs(d))} نقطة مئوية`, color: d>=0?C.green:C.red}; };
     const chgTxt = (a,b) => { const v = dpct(a,b); return v==null ? '—' : (v>0?`زيادة ${N1(v)}%`:v<0?`انخفاض ${N1(Math.abs(v))}%`:'بدون تغيّر'); };
     const accR = x => x.n ? x.acc/x.n*100 : null;
     const cardM = (s, x, y, w, h, value, label, pill, color, fs) => {
       s.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius:0.12, fill:{color:C.light}, line:{color:'CFE3EE', width:0.75} });
       s.addText(String(value), { x:x+0.1, y:y+0.42, w:w-0.2, h:0.55, fontFace:FONT, fontSize:fs||28, bold:true, color:color||C.blue, align:'center', rtlMode:true });
       s.addText(label, { x:x+0.1, y:y+h-0.52, w:w-0.2, h:0.46, fontFace:FONT, fontSize:fs?10.5:12, color:C.grey, align:'center', valign:'middle', rtlMode:true });
-      if(pill) s.addText(pill.text, { x:x+0.1, y:y+0.1, w:Math.min(1.8,w*0.55), h:0.3, fontFace:FONT, fontSize:11, bold:true, color:C.white, align:'center', valign:'middle', fill:{color:pill.color||C.orange}, rectRadius:0.16, shape:pptx.ShapeType.roundRect });
+      if(pill) s.addText(pill.text, { x:x+0.1, y:y+0.1, w:Math.min(1.8,w*0.55), h:0.3, fontFace:FONT, fontSize:11, bold:true, color:C.white, align:'center', valign:'middle', fill:{color:pill.color||C.orange}, rectRadius:0.16, shape:pptx.ShapeType.roundRect, rtlMode:true });
     };
     // مفاتيح بند (فرع/سبب/عميل/جهة) مرتبة حسب آخر شهر ثم الإجمالي، مع سجلات كل شهر
     const dimKeys = (keyFn, limit, countable, byComp) => {
@@ -7258,7 +7265,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     s.addText(`ARRIVE  |  إدارة المراجعة التشغيلية  |  ${ctxLabel}`, { x:0.5, y:7.0, w:12.33, h:0.3, fontFace:FONT, fontSize:11, color:C.grey, align:'center', rtlMode:true });
 
     /* 2) الملخص التنفيذي: كروت آخر شهر وجدول الأشهر */
-    s = base(`الملخص التنفيذي — ${lastN} ومقارنته بـ${n===2?prevN:'الأشهر السابقة'}`);
+    s = base(`الملخص التنفيذي — ${lastN} ومقارنته ${n===2?'بشهر '+prevN:'بالأشهر السابقة'}`);
     cardM(s, 9.0, 1.5, 3.45, 1.5, N(LS.n), `إجمالي الشكاوى في ${lastN}، مقابل ${N(PS.n)} في ${prevN}`, pillPct(LS.n, PS.n, true));
     cardM(s, 5.4, 1.5, 3.45, 1.5, N(Math.round(LS.comp)), `إجمالي مبالغ التعويضات (ج.م) في ${lastN}، مقابل ${N(Math.round(PS.comp))} في ${prevN}`, pillPct(LS.comp, PS.comp, true), C.orange);
     cardM(s, 1.8, 1.5, 3.45, 1.5, LS.n ? N1(accR(LS))+'%' : '—', `نسبة قبول التعويض في ${lastN}، مقابل ${PS.n?N1(accR(PS))+'%':'—'} في ${prevN}`, pillPts(accR(LS), accR(PS)));
@@ -7272,7 +7279,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     body.push(['إجمالي الشكاوى'].concat(SM.map(x=>N(x.n))));
     body.push(['إجمالي مبالغ التعويضات (ج.م)'].concat(SM.map(x=>N(Math.round(x.comp)))));
     table(s, ['الحالة'].concat(names), body, { x:0.9, y:3.15, w:11.54, rowH:0.34, fs:11, totalRow:true, colW:cw(3.5,11.54,n) });
-    insight(s, `في ${lastN}: ${cntShk(LS.n)} (${chgTxt(LS.n,PS.n)} مقارنة بـ${prevN})، وقُبل التعويض في ${cntShk(LS.acc)} بنسبة ${pc(LS.acc,LS.n)}، وبلغت التعويضات ${N(Math.round(LS.comp))} ج.م (${chgTxt(LS.comp,PS.comp)}).`, 6.05, 0.6);
+    insight(s, `في ${lastN}: ${cntShk(LS.n)} (${chgTxt(LS.n,PS.n)} مقارنة بشهر ${prevN})، وقُبل التعويض في ${cntShk(LS.acc)} بنسبة ${pc(LS.acc,LS.n)}، وبلغت التعويضات ${N(Math.round(LS.comp))} ج.م (${chgTxt(LS.comp,PS.comp)}).`, 6.05, 0.6);
     note(s, 'النسبة بين القوسين من إجمالي شكاوى الشهر نفسه. المفتوحة = حالة «جارى» أو «التحقيق».', 6.68);
 
     /* 3) تطور الشكاوى والتعويضات شهريًا */
@@ -7330,7 +7337,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       clustered(s2, keys2, {});
       table(s2, [head1].concat(names).concat([`قبول ${lastN}`]), keys2.map(x=>[x.k].concat(colsPct(x, SM.map(m=>m.n))).concat([x.g[L].length ? `${N1(x.g[L].filter(d=>compDecisionOf(d)==='accepted').length/x.g[L].length*100)}%` : '—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
       const lead = keys2[0];
-      insight(s2, `أعلى ${what} في ${lastN} هو «${lead.k}» بعدد ${cntShk(lead.g[L].length)} (${pc(lead.g[L].length, LS.n)})${n>1?`، مقابل ${N(lead.g[L-1].length)} في ${prevN}`:''}.`, 5.4, 0.7);
+      insight(s2, `أعلى ${what} في ${lastN} هو «${lead.k}» بعدد ${cntShk(lead.g[L].length)} (${pc(lead.g[L].length, LS.n)})${n>1?`، مقابل ${cntShk(lead.g[L-1].length)} في ${prevN}`:''}.`, 5.4, 0.7);
       note(s2, 'النسبة من إجمالي شكاوى الشهر نفسه، والترتيب حسب آخر شهر. نسبة القبول = الشكاوى المقبولة ÷ شكاوى البند في آخر شهر.', 6.2);
     };
     dimSlide('أكثر أسباب الشكاوى تكرارًا', 'السبب', rFn, 5, 'سبب');
@@ -7417,8 +7424,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     if(btn){ btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ الإعداد…'; }
     try{
       if(!(await ensureLib())){ alert('تعذّر تحميل مكتبة إنشاء العروض التقديمية (pptxgen). تأكد من رفع الملف pptxgen.bundle.js مع اللوحة أو من الاتصال بالإنترنت ثم أعد المحاولة.'); return; }
-      pptx = new PptxGenJS();
-      pptx.layout = 'LAYOUT_WIDE'; pptx.rtlMode = true;
+      pptx = newPptx();
       pptx.title = 'تقرير متابعة الشكاوى والتعويضات'; pptx.company = 'ARRIVE'; pptx.author = 'إدارة المراجعة التشغيلية';
       const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
       if(!cmp && !custom && !getFiltered().length){ alert('لا توجد بيانات متاحة وفقًا للفلاتر المحددة.'); return; }
@@ -7532,7 +7538,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
     if(cmp) chooseCompareKind(); else chooseKind();   // كل شريحة تقارن المجموعات
   });
-  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind, custom)=>{ if(custom && custom.months){ pptx = new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.rtlMode = true; buildMonths(custom.months); return pptx; } pptx = new PptxGenJS(); pptx.layout="LAYOUT_WIDE"; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=="undefined" && compareModeActive); if(custom) buildCompare(kind, custom); else if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
+  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind, custom)=>{ if(custom && custom.months){ pptx = newPptx(); buildMonths(custom.months); return pptx; } pptx = newPptx(); const cmp = (typeof compareModeActive!=="undefined" && compareModeActive); if(custom) buildCompare(kind, custom); else if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
 })();
 </script>
 
