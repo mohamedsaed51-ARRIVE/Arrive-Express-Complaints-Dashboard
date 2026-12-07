@@ -7085,18 +7085,99 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     dim('مقارنة الفروع', 'الفرع', d=>fixBr(d.branch), 6, false);
     dim('مقارنة العملاء', 'العميل', d=>String(d.complainant||'').trim(), 5, false);
 
-    // تفصيل كل مجموعة: نفس شرائح العرض الشامل (أو النوع المختار) ببيانات اللوحة نفسها
-    sufs.forEach((suf,i)=>{
-      const rows = rowsP[i];
-      const d = pptx.addSlide(); d.background = { color:C.white };
-      d.addShape(pptx.ShapeType.rect, { x:0, y:0, w:13.333, h:0.08, fill:{color:C.teal}, line:{color:C.teal} });
-      d.addImage({ data:LOGO, x:4.85, y:1.5, w:3.63, h:1.06 });
-      d.addText(`القسم ${['الأول','الثاني','الثالث'][i]}: ${names[i]}`, { x:1.17, y:3.0, w:11, h:0.85, fontFace:FONT, fontSize:32, bold:true, color:GROUP_COLORS[i], align:'center', rtlMode:true });
-      d.addText(rows.length ? `التقرير التفصيلي لهذه المجموعة — ${cntShk(rows.length)}` : 'لا توجد بيانات متاحة لهذه المجموعة وفق الفلاتر المحددة', { x:1.5, y:4.0, w:10.3, h:0.45, fontFace:FONT, fontSize:16, color:C.grey, align:'center', rtlMode:true });
-      d.addText('ARRIVE  |  إدارة المراجعة التشغيلية  |  تقرير مقارنة', { x:0.5, y:7.0, w:12.33, h:0.3, fontFace:FONT, fontSize:11, color:C.grey, align:'center', rtlMode:true });
-      if(!rows.length) return;
-      buildSingle(kind, { rows, baseAll:getFilteredForPanel(suf,{ignoreTime:true}), name:names[i], noCover:true, noThanks:true });
-    });
+    // ---- شرائح مقارنة إضافية بنفس مؤشرات العرض الشامل: كل شريحة تقارن المجموعات جنبًا إلى جنب ----
+    const baseP = sufs.map(sf=>getFilteredForPanel(sf,{ignoreTime:true}));
+    const colors = GROUP_COLORS.slice(0,n);
+    const cw2 = (w0)=>SP.map(()=>w0);
+
+    // قرارات التعويض: مقبول / مرفوض / مفتوح
+    { const s3 = base('مقارنة قرارات التعويض');
+      const cats = [['مقبولة','acc'],['مرفوضة','rej'],['قيد التحقيق (مفتوحة)','open']];
+      barChart(s3, cats.map(c=>c[0]), SP.map((x,i)=>({name:names[i], values:cats.map(c=>x[c[1]])})), { x:0.9, y:1.5, w:5.4, h:3.7, colors, fmt:'#,##0;-#,##0;;' });
+      const amt = (rows,f)=>Math.round(sumCompensation(rows.filter(f)));
+      table(s3, ['البند'].concat(names), [
+        ['مقبولة'].concat(SP.map(x=>`${N(x.acc)} (${pc(x.acc,x.n)})`)),
+        ['مرفوضة'].concat(SP.map(x=>`${N(x.rej)} (${pc(x.rej,x.n)})`)),
+        ['قيد التحقيق'].concat(SP.map(x=>`${N(x.open)} (${pc(x.open,x.n)})`)),
+        ['حالات أخرى'].concat(SP.map(x=>`${N(Math.max(0,x.other))} (${pc(Math.max(0,x.other),x.n)})`)),
+        ['تعويضات المقبولة (ج.م)'].concat(rowsP.map(r=>N(amt(r,d=>compDecisionOf(d)==='accepted')))),
+        ['إجمالي التعويضات (ج.م)'].concat(SP.map(x=>N(Math.round(x.comp))))
+      ], { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10.5, colW:[1.9].concat(SP.map(()=>(5.94-1.9)/n)), totalRow:true });
+      const hi = SP.map((x,i)=>({i, v:x.n?x.acc/x.n*100:null})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v)[0];
+      if(hi) insight(s3, `أعلى نسبة قبول: «${names[hi.i]}» بنسبة ${N1(hi.v)}%. النسبة من إجمالي شكاوى المجموعة نفسها.`, 5.4, 0.7);
+      note(s3, 'المفتوحة = حالة «جارى» أو «التحقيق».', 6.3);
+    }
+
+    // الشهر الحالي مقابل السابق لكل مجموعة (الأساس: كل الفلاتر عدا الشهر والتاريخ)
+    { const shiftM = (k,d) => { let [y,m] = k.split('-').map(Number); m += d; while(m<1){ m += 12; y--; } while(m>12){ m -= 12; y++; } return y+'-'+String(m).padStart(2,'0'); };
+      const allRows = rowsP.flat();
+      let curK = (getSelValues('fMonth').slice().sort().pop()) || null;
+      if(!curK){ const dt = document.getElementById('fDateTo').value || document.getElementById('fDateFrom').value; if(ym(dt)) curK = ym(dt); }
+      if(!curK){ const ks = allRows.map(d=>ym(d.date_added)).filter(Boolean).sort(); curK = ks.length ? ks[ks.length-1] : null; }
+      if(curK){
+        const pk = shiftM(curK,-1);
+        const MP = baseP.map(r=>({ prev:stats(r.filter(d=>ym(d.date_added)===pk)), cur:stats(r.filter(d=>ym(d.date_added)===curK)) }));
+        const s4 = base(`مقارنة ${monthName(curK)} مع الشهر السابق ${monthName(pk)}`);
+        barChart(s4, names, [{name:monthName(pk), values:MP.map(x=>x.prev.n)},{name:monthName(curK), values:MP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;', extra:{} });
+        const chg = (a,b) => b ? `${sgn(a-b)}${N1(Math.abs((a-b)/b*100))}%` : '—';
+        table(s4, ['المجموعة','الشكاوى السابق','الشكاوى الحالي','التغيّر','التعويضات السابق','التعويضات الحالي','نسبة القبول الحالي'],
+          MP.map((x,i)=>[names[i], N(x.prev.n), N(x.cur.n), chg(x.cur.n,x.prev.n), N(Math.round(x.prev.comp)), N(Math.round(x.cur.comp)), pc(x.cur.acc,x.cur.n)]),
+          { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.5,0.9,0.9,0.9,0.9,0.9,0.84] });
+        note(s4, 'الشهر حسب تاريخ إضافة الشكوى، بغض النظر عن فلتر الشهر والتاريخ، مع بقية الفلاتر وقيمة كل مجموعة. التعويضات بالجنيه المصري.', 5.5);
+      }
+    }
+
+    // الأسبوع الحالي مقابل السابق
+    { const today = localDay(), tn = dayNum(today);
+      const inR = (d,a,b) => { const k = dayNum(d.date_added); return k!=null && k>=tn-a && k<=tn-b; };
+      const WP = baseP.map(r=>({ cur:stats(r.filter(d=>inR(d,6,0))), prv:stats(r.filter(d=>inR(d,13,7))) }));
+      const dd = x => dTxt(localDay(new Date(Date.now()-x*86400000)));
+      const s5 = base('مقارنة المتابعة الأسبوعية');
+      barChart(s5, names, [{name:'الأسبوع السابق', values:WP.map(x=>x.prv.n)},{name:'الأسبوع الحالي', values:WP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;' });
+      const df = (a,b) => `${sgn(a-b)}${N(Math.abs(a-b))}`;
+      table(s5, ['المجموعة','الشكاوى السابق','الشكاوى الحالي','التغيّر','التعويضات السابق','التعويضات الحالي'],
+        WP.map((x,i)=>[names[i], N(x.prv.n), N(x.cur.n), df(x.cur.n,x.prv.n), N(Math.round(x.prv.comp)), N(Math.round(x.cur.comp))]),
+        { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.7,1.0,1.0,0.9,1.14,1.1] });
+      note(s5, `الأسبوع الحالي: ${dd(6)} إلى ${dd(0)}، والسابق: ${dd(13)} إلى ${dd(7)}. حسب تاريخ إضافة الشكوى وبغض النظر عن فلتر الشهر والتاريخ.`, 5.5);
+    }
+
+    // الشكاوى المفتوحة وأعمارها
+    { const tn = dayNum(localDay());
+      const OP = rowsP.map(r=>{ const a = r.filter(isOpenRow).map(d=>dayNum(d.date_added)==null?null:tn-dayNum(d.date_added)).filter(v=>v!=null&&v>=0); return { n:a.length, late:a.filter(v=>v>RES_SLA_TARGET_DAYS).length, max:a.length?Math.max(...a):null }; });
+      const s6 = base('مقارنة الشكاوى المفتوحة وأعمارها');
+      barChart(s6, names, [{name:'مفتوحة', values:OP.map(x=>x.n)},{name:`مفتوحة أكثر من ${RES_SLA_TARGET_DAYS} يومًا`, values:OP.map(x=>x.late)}], { x:0.9, y:1.5, w:5.0, h:3.7, colors:[C.blue,C.red], fmt:'#,##0;-#,##0;;' });
+      table(s6, ['المجموعة','عدد المفتوحة','نسبتها من الشكاوى','المتأخرة عن المهلة','عمر أقدم شكوى (يوم)'],
+        OP.map((x,i)=>[names[i], N(x.n), pc(SP[i].open,SP[i].n), N(x.late), x.max==null?'—':N(x.max)]),
+        { x:6.1, y:1.55, w:6.34, rowH:0.6, fs:10.5, colW:[1.7,1.0,1.2,1.2,1.24] });
+      note(s6, `العمر = تاريخ اليوم − تاريخ إضافة الشكوى بالأيام. المتأخرة = أقدم من ${daysTxt(RES_SLA_TARGET_DAYS)}.`, 5.5);
+    }
+
+    // جودة البيانات
+    { const dq = r => [
+        r.filter(d=>dayNum(d.date_added)==null).length,
+        r.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length,
+        r.filter(d=>isCompensationCountable(d) && UNK.includes(lbl(d.compensation_bearer))).length,
+        r.filter(d=>UNK.includes(lbl(d.branch))).length,
+        r.filter(d=>UNK.includes(lbl(d.classification))).length,
+        r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length ];
+      const labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض بدون جهة متحملة محددة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
+      const DQ = rowsP.map(dq);
+      const s7 = base('مقارنة جودة البيانات');
+      table(s7, ['البند'].concat(names), labs.map((l,k)=>[l].concat(DQ.map((v,i)=>`${N(v[k])} (${pc(v[k],SP[i].n)})`))), { x:0.9, y:1.6, w:11.54, rowH:0.5, fs:11, colW:[4.4].concat(SP.map(()=>(11.54-4.4)/n)) });
+      note(s7, 'النسبة من إجمالي شكاوى المجموعة نفسها. وجود ملاحظة لا يعني خطأ بالضرورة، لكنه يؤثر على دقة المؤشرات المرتبطة بها.', 5.3);
+    }
+
+    // أبرز بند في كل مجموعة
+    { const top = (r, fn, only) => { const t = topBy(only?r.filter(isCompensationCountable):r, fn, 1, true)[0]; return t ? `${t.k} (${N(t.n)})` : '—'; };
+      const s8 = base('أبرز البنود في كل مجموعة');
+      table(s8, ['البند الأعلى'].concat(names), [
+        ['الفرع'].concat(rowsP.map(r=>top(r, d=>fixBr(d.branch)))),
+        ['سبب الشكوى'].concat(rowsP.map(r=>top(r, d=>d.classification))),
+        ['العميل'].concat(rowsP.map(r=>top(r, d=>String(d.complainant||'').trim()))),
+        ['الجهة المتحملة للتعويض'].concat(rowsP.map(r=>top(r, d=>d.compensation_bearer, true)))
+      ], { x:0.9, y:1.6, w:11.54, rowH:0.7, fs:11, colW:[2.8].concat(SP.map(()=>(11.54-2.8)/n)) });
+      note(s8, 'الرقم بين القوسين هو عدد الشكاوى (أو حالات التعويض للجهة المتحملة). لا تُحتسب البنود غير المحددة.', 5.5);
+    }
     ctxLabel = 'تقرير مقارنة';
     thanks(`تقرير مقارنة الشكاوى والتعويضات — ${names.join(' · ')}`);
   }
@@ -7155,7 +7236,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
   }
   document.getElementById('headerDeck')?.addEventListener('click', ()=>{
     const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
-    chooseKind();   // نفس اختيار النوع في الوضعين؛ في المقارنة يُضاف قسم تفصيلي لكل مجموعة بنفس النوع
+    if(cmp) generate(); else chooseKind();   // وضع المقارنة له عرض مقارنة واحد: كل شريحة تقارن المجموعات
   });
   window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind)=>{ pptx = new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=='undefined' && compareModeActive); if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
 })();
