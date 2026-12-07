@@ -7117,9 +7117,11 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       if(!gK){ const dt = document.getElementById('fDateTo').value || document.getElementById('fDateFrom').value; if(ym(dt)) gK = ym(dt); }
       if(!gK){ const ks = baseP.flat().map(d=>ym(d.date_added)).filter(Boolean).sort(); gK = ks.length ? ks[ks.length-1] : null; }
       const KS = sufs.map(sf=>monthSel(sf) || gK);
-      if(KS.every(Boolean)){
+      const byMonth = !custom && getActiveCompareFields().includes('month');   // المجموعات نفسها أشهر: المقارنة الشهرية قائمة في الشرائح الأخرى
+      if(KS.every(Boolean) && !byMonth){
         const MP = baseP.map((r,i)=>({ pk:shiftM(KS[i],-1), ck:KS[i], prev:stats(r.filter(d=>ym(d.date_added)===shiftM(KS[i],-1))), cur:stats(r.filter(d=>ym(d.date_added)===KS[i])) }));
         const same = KS.every(k=>k===KS[0]);
+        if(MP.every(x=>!x.prev.n)){ /* لا بيانات للشهر السابق في أي مجموعة: لا شريحة */ } else {
         const s4 = base(same ? `مقارنة ${monthName(KS[0])} مع الشهر السابق ${monthName(shiftM(KS[0],-1))}` : 'مقارنة كل مجموعة مع الشهر السابق لها');
         barChart(s4, names, [{name: same?monthName(shiftM(KS[0],-1)):'الشهر السابق', values:MP.map(x=>x.prev.n)},{name: same?monthName(KS[0]):'الشهر المختار', values:MP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;' });
         const chg = (a,b) => b ? `${sgn(a-b)}${N1(Math.abs((a-b)/b*100))}%` : '—';
@@ -7127,6 +7129,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
           MP.map((x,i)=>[(same||names[i].includes(monthName(x.ck)))?names[i]:`${names[i]}\n${monthName(x.ck)}`, N(x.prev.n), N(x.cur.n), chg(x.cur.n,x.prev.n), N(Math.round(x.prev.comp)), N(Math.round(x.cur.comp)), pc(x.cur.acc,x.cur.n)]),
           { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.5,0.9,0.9,0.9,0.9,0.9,0.84] });
         note(s4, 'الشهر حسب تاريخ إضافة الشكوى، بغض النظر عن فلتر الشهر والتاريخ، مع بقية الفلاتر. التغيّر % = (الحالي − السابق) ÷ السابق. التعويضات بالجنيه المصري.', 5.5);
+        }
       }
     }
 
@@ -7138,6 +7141,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         const inR = (d,a,b) => { const k = dayNum(d.date_added); return k!=null && k>=tn-a && k<=tn-b; };
         const WP = baseP.map(r=>({ cur:stats(r.filter(d=>inR(d,6,0))), prv:stats(r.filter(d=>inR(d,13,7))) }));
         const dd = x => dTxt(new Date((tn-x)*86400000).toISOString().slice(0,10));
+        if(WP.every(x=>!x.cur.n && !x.prv.n)) { /* لا بيانات */ } else {
         const s5 = base('مقارنة المتابعة الأسبوعية');
         barChart(s5, names, [{name:'الأسبوع السابق', values:WP.map(x=>x.prv.n)},{name:'الأسبوع الأخير', values:WP.map(x=>x.cur.n)}], { x:0.9, y:1.5, w:4.6, h:3.7, colors:[C.grey,C.blue], fmt:'#,##0;-#,##0;;' });
         const df = (a,b) => `${sgn(a-b)}${N(Math.abs(a-b))}`;
@@ -7145,18 +7149,21 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
           WP.map((x,i)=>[names[i], N(x.prv.n), N(x.cur.n), df(x.cur.n,x.prv.n), N(Math.round(x.prv.comp)), N(Math.round(x.cur.comp))]),
           { x:5.6, y:1.55, w:6.84, rowH:0.6, fs:10, colW:[1.7,1.0,1.0,0.9,1.14,1.1] });
         note(s5, `الأسبوع الأخير: ${dd(6)} إلى ${dd(0)} (آخر تاريخ إضافة في البيانات المعروضة)، والسابق: ${dd(13)} إلى ${dd(7)}. بغض النظر عن فلتر الشهر والتاريخ.`, 5.5);
+        }
       }
     }
 
     // الشكاوى المفتوحة وأعمارها
     { const tn = dayNum(localDay());
       const OP = rowsP.map(r=>{ const a = r.filter(isOpenRow).map(d=>dayNum(d.date_added)==null?null:tn-dayNum(d.date_added)).filter(v=>v!=null&&v>=0); return { n:a.length, late:a.filter(v=>v>RES_SLA_TARGET_DAYS).length, max:a.length?Math.max(...a):null }; });
+      if(OP.some(x=>x.n)){
       const s6 = base('مقارنة الشكاوى المفتوحة وأعمارها');
       barChart(s6, names, [{name:'مفتوحة', values:OP.map(x=>x.n)},{name:`مفتوحة أكثر من ${RES_SLA_TARGET_DAYS} يومًا`, values:OP.map(x=>x.late)}], { x:0.9, y:1.5, w:5.0, h:3.7, colors:[C.blue,C.red], fmt:'#,##0;-#,##0;;' });
       table(s6, ['المجموعة','عدد المفتوحة','نسبتها من الشكاوى','المتأخرة عن المهلة','عمر أقدم شكوى (يوم)'],
         OP.map((x,i)=>[names[i], N(x.n), pc(SP[i].open,SP[i].n), N(x.late), x.max==null?'—':N(x.max)]),
         { x:6.1, y:1.55, w:6.34, rowH:0.6, fs:10.5, colW:[1.7,1.0,1.2,1.2,1.24] });
       note(s6, `العمر = تاريخ اليوم − تاريخ إضافة الشكوى بالأيام. المتأخرة = أقدم من ${daysTxt(RES_SLA_TARGET_DAYS)}.`, 5.5);
+      }
     }
 
     // مؤشرات أداء الفروع المختارة
@@ -7180,9 +7187,11 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length ];
       const labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض بدون جهة متحملة محددة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
       const DQ = rowsP.map(dq);
+      if(DQ.some(v=>v.some(x=>x>0))){
       const s7 = base('مقارنة جودة البيانات');
       table(s7, ['البند'].concat(names), labs.map((l,k)=>[l].concat(DQ.map((v,i)=>`${N(v[k])} (${pc(v[k],SP[i].n)})`))), { x:0.9, y:1.6, w:11.54, rowH:0.5, fs:11, colW:[4.4].concat(SP.map(()=>(11.54-4.4)/n)) });
       note(s7, 'النسبة من إجمالي شكاوى المجموعة نفسها. وجود ملاحظة لا يعني خطأ بالضرورة، لكنه يؤثر على دقة المؤشرات المرتبطة بها.', 5.3);
+      }
     }
 
     // أبرز بند في كل مجموعة
