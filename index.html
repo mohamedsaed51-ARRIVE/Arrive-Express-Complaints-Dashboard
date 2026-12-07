@@ -6629,7 +6629,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
   const ym = v => (v && /^\d{4}-\d{2}/.test(String(v))) ? String(v).slice(0,7) : null;
   const monthName = k => { const [y,m] = k.split('-'); return `${ARABIC_MONTHS[parseInt(m,10)-1]||m} ${y}`; };
   const monthShort = k => ARABIC_MONTHS[parseInt(k.split('-')[1],10)-1] || k;
-  const chipsText = () => [...document.querySelectorAll('#activeFiltersBar .active-filter-chip')].map(c=>c.textContent.replace(/\s+/g,' ').replace(/[✕×]/g,'').trim()).filter(Boolean);
+  const chipsText = () => [...document.querySelectorAll('#activeFiltersBar .active-filter-chip')].map(c=>fixBr(c.textContent.replace(/\s+/g,' ').replace(/[✕×]/g,'').trim())).filter(Boolean);
 
   /* ---------- حساب مجموعة سجلات (نفس دوال اللوحة) ---------- */
   function stats(rows){
@@ -6649,6 +6649,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     return a===b ? `شهر ${monthName(a)}` : `من \u200E${ds[0]}\u200E إلى \u200E${ds[ds.length-1]}\u200E`;   // علامات اتجاه لتثبيت ترتيب التاريخين في النص العربي
   };
   // تصحيح إملائي لعرض مسميات المصدر في العرض التقديمي فقط (لا يغيّر البيانات)
+  // تصحيح إملائي لأسماء الفروع والمحافظات في العرض التقديمي فقط (كلمة كاملة؛ لا يغيّر البيانات)
+  const BR_FIX = { 'اسكندريه':'الإسكندرية','الاسكندريه':'الإسكندرية','الاسكندرية':'الإسكندرية','البحيره':'البحيرة','الرئيسى':'الرئيسي','الشرقيه':'الشرقية','القليوبيه':'القليوبية','المؤسسه':'المؤسسة','المنوفيه':'المنوفية','القبه':'القبة','مدينه':'مدينة','الغربيه':'الغربية','الدقهليه':'الدقهلية','الاسماعيليه':'الإسماعيلية','الجيزه':'الجيزة','القاهره':'القاهرة','اسيوط':'أسيوط','اسوان':'أسوان','كفرالشيخ':'كفر الشيخ','المنصوره':'المنصورة','اكتوبر':'أكتوبر','المعادى':'المعادي','الدقى':'الدقي','الجديده':'الجديدة' };
+  const fixBr = v => String(v==null?'':v).replace(/(^|\s)([^\s]+)(?=\s|$)/g, (m,a,w)=> a+(BR_FIX[w]||w));
   const fixAr = v => String(v).replace(/(^|\s)الشركه(?=\s|$)/g, '$1الشركة');
   function topBy(rows, keyFn, limit, skipUnknown){
     let g = [...groupBy(rows, d=>fixAr(lbl(keyFn(d)))).entries()].map(([k,a])=>({k, n:a.length, comp:sumCompensation(a), rows:a}));
@@ -6732,7 +6735,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       note(s, 'الترتيب حسب مبلغ التعويض، ويشمل الحالات ذات مبلغ مسجّل فقط. متوسط التعويض = المبلغ ÷ عدد الحالات ذات المبلغ. '+ACC_NOTE, 6.05);
     },
     branchPerf(rows, S){
-      const g = groupStats(rows, d=>d.branch, true).sort((a,b)=>b.n-a.n).slice(0,8);
+      const g = groupStats(rows, d=>fixBr(d.branch), true).sort((a,b)=>b.n-a.n).slice(0,8);
       if(!g.length) return;
       const s = base('مؤشرات أداء الفروع');
       table(s, ['الفرع','عدد الشكاوى','مبلغ التعويض (ج.م)','نسبة قبول التعويض','الحالات المفتوحة','الالتزام بمهلة التحقيق'], g.map(x=>[x.k, N(x.n), `${N(Math.round(x.comp))} (${pc(x.comp,S.comp)})`, x.n ? `${N1(x.acc/x.n*100)}%` : '—', `${N(x.open)} (${pc(x.open,x.n)})`, x.res.pct==null ? '—' : `${N1(x.res.pct)}%`]), { x:0.9, y:1.6, w:11.54, rowH:0.42, fs:11, colW:[2.4,1.5,2.4,1.7,1.8,1.74] });
@@ -6749,7 +6752,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       note(s, 'نسبة القبول = الشكاوى المقبولة ÷ عدد شكاوى العميل.', 6.45);
     },
     slaBranch(rows, S){
-      const g = groupStats(rows, d=>d.branch, true).sort((a,b)=>b.n-a.n).slice(0,8);
+      const g = groupStats(rows, d=>fixBr(d.branch), true).sort((a,b)=>b.n-a.n).slice(0,8);
       if(!g.length) return;
       const s = base('الالتزام بالمهل حسب الفرع');
       const cp = x => x.pct==null ? '—' : `${N1(x.pct)}% (${N(x.ok)} من ${N(x.count)})`;
@@ -6767,7 +6770,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       card(s, 9.0, 1.5, 3.45, 1.3, N(S.open), 'إجمالي الشكاوى المفتوحة');
       card(s, 5.4, 1.5, 3.45, 1.3, N(late), `مفتوحة منذ أكثر من ${daysTxt(RES_SLA_TARGET_DAYS)}`, null, C.red);
       card(s, 1.8, 1.5, 3.45, 1.3, `${N(op[0].age)} يومًا`, 'عمر أقدم شكوى مفتوحة', null, C.orange);
-      table(s, ['م','العميل','الفرع','تاريخ الإضافة','الحالة','العمر (يوم)'], op.slice(0,7).map((x,i)=>[String(i+1), fixAr(lbl(x.d.complainant)), fixAr(lbl(x.d.branch)), dTxt(x.d.date_added), lbl(x.d.status), N(x.age)]), { x:0.9, y:3.0, w:11.54, rowH:0.38, fs:10.5, colW:[0.5,3.4,2.0,1.8,2.3,1.54] });
+      table(s, ['م','العميل','الفرع','تاريخ الإضافة','الحالة','العمر (يوم)'], op.slice(0,7).map((x,i)=>[String(i+1), fixAr(lbl(x.d.complainant)), fixAr(fixBr(lbl(x.d.branch))), dTxt(x.d.date_added), lbl(x.d.status), N(x.age)]), { x:0.9, y:3.0, w:11.54, rowH:0.38, fs:10.5, colW:[0.5,3.4,2.0,1.8,2.3,1.54] });
       note(s, `العمر = تاريخ اليوم (${dTxt(today)}) − تاريخ إضافة الشكوى بالأيام، والشكوى المضافة اليوم عمرها صفر. المفتوحة = حالة «جارى» أو «التحقيق». أقدم ${N(Math.min(7,op.length))} شكاوى.`, 6.35);
     },
     weekly(rows, S, baseAll){
@@ -6814,7 +6817,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       const bt = topBy(rows.filter(isCompensationCountable), d=>d.compensation_bearer, 1, true)[0];
       const bt2 = bt ? groupStats(rows.filter(isCompensationCountable), d=>d.compensation_bearer, true).sort((a,b)=>b.comp-a.comp)[0] : null;
       if(bt2 && S.comp>0) out.push([`«${bt2.k}» تتحمل ${pc(bt2.comp,S.comp)} من مبلغ التعويضات`, `مراجعة الاتفاقيات أو إجراءات العمل المتعلقة بـ«${bt2.k}» لتقليل تركّز المسؤولية المالية`]);
-      const br = topBy(rows, d=>d.branch, 1, true)[0];
+      const br = topBy(rows, d=>fixBr(d.branch), 1, true)[0];
       if(br) out.push([`«${br.k}» أعلى فرع في عدد الشكاوى (${pc(br.n,S.n)})`, `مراجعة الشكاوى المتكررة في «${br.k}» ووضع إجراء تصحيحي`]);
       const rs = topBy(rows, d=>d.classification, 1, true)[0];
       if(rs) out.push([`«${rs.k}» أكثر أسباب الشكاوى تكرارًا (${pc(rs.n,S.n)})`, `تحليل السبب الجذري لـ«${rs.k}» ومعالجته مع الجهة المعنية`]);
@@ -6969,7 +6972,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const topOf = (n, one, two, pl) => n===1 ? [`أعلى ${one}`,'يمثل'] : n===2 ? [`أعلى ${two}`,'يمثلان'] : [`أعلى ${N(n)} ${pl}`,'تمثل'];
     if(has('reasons')) ranked('أكثر أسباب الشكاوى تكرارًا', d=>d.classification, 5, 'السبب', (t,sum)=>{ const [a,v] = topOf(t.length,'سبب','سببين','أسباب'); return `${a} ${v} ${pc(sum,S.n)} من الشكاوى (${N(sum)} من ${N(S.n)})، وأعلى سبب هو «${t[0].k}» بنسبة ${pc(t[0].n,S.n)}.${accTxt(t[0],'هذا السبب')}`; }, true, true);
     if(has('reasonsCost')) EXTRA.reasonsCost(rows, S);
-    if(has('branches')) ranked('أعلى الفروع في عدد الشكاوى', d=>d.branch, 6, 'الفرع', (t,sum)=>{ const [a,v] = topOf(t.length,'فرع','فرعين','فروع'); return `${a} ${v} ${pc(sum,S.n)} من الشكاوى، وأعلى فرع هو «${t[0].k}» بعدد ${cntShk(t[0].n)} (${pc(t[0].n,S.n)}).${accTxt(t[0],'هذا الفرع')}`; }, true, true);
+    if(has('branches')) ranked('أعلى الفروع في عدد الشكاوى', d=>fixBr(d.branch), 6, 'الفرع', (t,sum)=>{ const [a,v] = topOf(t.length,'فرع','فرعين','فروع'); return `${a} ${v} ${pc(sum,S.n)} من الشكاوى، وأعلى فرع هو «${t[0].k}» بعدد ${cntShk(t[0].n)} (${pc(t[0].n,S.n)}).${accTxt(t[0],'هذا الفرع')}`; }, true, true);
     if(has('branchPerf')) EXTRA.branchPerf(rows, S);
     if(has('customers')) ranked('أعلى العملاء تقديمًا للشكاوى', d=>String(d.complainant||'').trim(), 5, 'العميل', (t,sum)=>`أعلى عميل هو «${t[0].k}» ويمثل ${pc(t[0].n,S.n)} من إجمالي الشكاوى بعدد ${cntShk(t[0].n)}.`, true);
 
@@ -7011,7 +7014,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const rowsP = sufs.map(sf=>getFilteredForPanel(sf));
     const SP = rowsP.map(stats), n = sufs.length;
     const shortOf = suf => { const v = getActiveCompareFields().map(key=>{ const sel = document.getElementById(fieldSelectId(suf, key)); return (sel && sel.value && sel.selectedOptions[0]) ? sel.selectedOptions[0].textContent.trim() : null; }).filter(Boolean).join(' · '); return v || 'الكل'; };
-    const names = sufs.map(shortOf);
+    const names = sufs.map(sf=>fixBr(shortOf(sf)));
     { const seen = {}; names.forEach(x=>{ seen[x] = (seen[x]||0)+1; }); const idx = {}; names.forEach((x,i)=>{ if(seen[x]>1){ idx[x] = (idx[x]||0)+1; names[i] = `${x} (${idx[x]})`; } }); }
     ctxLabel = 'تقرير مقارنة';
     const chips = chipsText();
@@ -7079,7 +7082,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     };
     dim('مقارنة الجهة المتحملة للتعويض', 'الجهة المتحملة', d=>d.compensation_bearer, 6, true);
     dim('مقارنة أسباب الشكاوى', 'السبب', d=>d.classification, 5, false);
-    dim('مقارنة الفروع', 'الفرع', d=>d.branch, 6, false);
+    dim('مقارنة الفروع', 'الفرع', d=>fixBr(d.branch), 6, false);
     dim('مقارنة العملاء', 'العميل', d=>String(d.complainant||'').trim(), 5, false);
 
     // تفصيل كل مجموعة: نفس شرائح العرض الشامل (أو النوع المختار) ببيانات اللوحة نفسها
