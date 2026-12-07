@@ -7209,6 +7209,199 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     thanks(`تقرير مقارنة الشكاوى والتعويضات — ${names.join(' · ')}`);
   }
 
+  /* ---------- مقارنة أشهر (2 إلى 4): نفس شرائح تقرير الشهر؛ الكروت لآخر شهر والجداول تقارن كل الأشهر ---------- */
+  function buildMonths(keys){
+    keys = keys.slice().sort();
+    const n = keys.length, L = n-1;
+    const all = getFiltered({ignoreTime:true});
+    const rowsM = keys.map(k=>all.filter(d=>ym(d.date_added)===k));
+    const SM = rowsM.map(stats);
+    const names = keys.map(monthName);
+    const lastN = names[L], prevN = names[L-1];
+    const LS = SM[L], PS = SM[L-1];
+    ctxLabel = `مقارنة ${names.join(' · ')}`;
+    const MC = n===2 ? ['A9BCD0','0837C9'] : n===3 ? ['A9BCD0','00A9C4','0837C9'] : ['C5D2E0','A9BCD0','00A9C4','0837C9'];
+    const cw = (first, total, k) => [first].concat(Array.from({length:k}, ()=>(total-first)/k));
+    const dpct = (a,b) => b ? (a-b)/b*100 : null;
+    const pillPct = (a,b,lowerBetter) => { const v = dpct(a,b); if(v==null) return null; if(v===0) return {text:'بدون تغيّر', color:C.grey}; return {text:`${v>0?'زيادة':'انخفاض'} ${N1(Math.abs(v))}%`, color: ((v>0)===!lowerBetter) ? C.green : C.red}; };
+    const pillPts = (a,b) => { if(a==null||b==null) return null; const d = a-b; return {text:`${sgn(d)}${N1(Math.abs(d))} نقطة`, color: d>=0?C.green:C.red}; };
+    const chgTxt = (a,b) => { const v = dpct(a,b); return v==null ? '—' : (v>0?`زيادة ${N1(v)}%`:v<0?`انخفاض ${N1(Math.abs(v))}%`:'بدون تغيّر'); };
+    const accR = x => x.n ? x.acc/x.n*100 : null;
+    const cardM = (s, x, y, w, h, value, label, pill, color, fs) => {
+      s.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius:0.12, fill:{color:C.light}, line:{color:'CFE3EE', width:0.75} });
+      s.addText(String(value), { x:x+0.1, y:y+0.42, w:w-0.2, h:0.55, fontFace:FONT, fontSize:fs||28, bold:true, color:color||C.blue, align:'center', rtlMode:true });
+      s.addText(label, { x:x+0.1, y:y+h-0.52, w:w-0.2, h:0.46, fontFace:FONT, fontSize:fs?10.5:12, color:C.grey, align:'center', valign:'middle', rtlMode:true });
+      if(pill) s.addText(pill.text, { x:x+0.1, y:y+0.1, w:Math.min(1.8,w*0.55), h:0.3, fontFace:FONT, fontSize:11, bold:true, color:C.white, align:'center', valign:'middle', fill:{color:pill.color||C.orange}, rectRadius:0.16, shape:pptx.ShapeType.roundRect });
+    };
+    // مفاتيح بند (فرع/سبب/عميل/جهة) مرتبة حسب آخر شهر ثم الإجمالي، مع سجلات كل شهر
+    const dimKeys = (keyFn, limit, countable, byComp) => {
+      const src = r => countable ? r.filter(isCompensationCountable) : r;
+      const gs = rowsM.map(r=>groupBy(src(r), d=>fixAr(keyFn(d))));
+      const keys2 = [...new Set(gs.flatMap(x=>[...x.keys()]))].filter(k=>!UNK.includes(k)).map(k=>({k, g:gs.map(x=>x.get(k)||[])}));
+      const v = x => byComp ? sumCompensation(x.g[L]) : x.g[L].length;
+      const t = x => x.g.reduce((a,r)=>a+(byComp?sumCompensation(r):r.length),0);
+      return keys2.sort((a,b)=>v(b)-v(a) || t(b)-t(a)).slice(0,limit);
+    };
+    const bFn = d=>fixBr(lbl(d.branch)), rFn = d=>lbl(d.classification), cFn = d=>lbl(String(d.complainant||'').trim()), bearFn = d=>lbl(d.compensation_bearer);
+    const colsPct = (x, tot) => x.g.map((r,i)=>`${N(r.length)} (${pc(r.length,tot[i])})`);
+    const clustered = (s, keys2, o) => barChart(s, keys2.map(x=>x.k), names.map((nm,i)=>({name:nm, values:keys2.map(k=>o.comp?Math.round(sumCompensation(k.g[i])):k.g[i].length)})), { x:0.9, y:1.5, w:5.4, h:3.7, dir:'bar', colors:MC, fmt:'#,##0;-#,##0;;' });
+
+    /* 1) الغلاف */
+    let s = pptx.addSlide(); s.background = { color:C.white };
+    s.addShape(pptx.ShapeType.rect, { x:0, y:0, w:13.333, h:0.08, fill:{color:C.teal}, line:{color:C.teal} });
+    s.addImage({ data:LOGO, x:4.85, y:1.3, w:3.63, h:1.06 });
+    s.addText('تقرير متابعة الشكاوى والتعويضات', { x:1.17, y:2.9, w:11, h:0.85, fontFace:FONT, fontSize:34, bold:true, color:C.navy, align:'center', rtlMode:true });
+    s.addText(`مقارنة ${ar3(n,'','شهرين','أشهر','شهرًا')}: ${names.join('  ◂  ')}`, { x:1.5, y:3.95, w:10.3, h:0.45, fontFace:FONT, fontSize:18, color:C.teal, align:'center', rtlMode:true });
+    s.addText('مقدم إلى: الإدارة التنفيذية – ARRIVE   |   مقدم من: إدارة المراجعة التشغيلية', { x:1.5, y:4.55, w:10.3, h:0.35, fontFace:FONT, fontSize:13, color:C.grey, align:'center', rtlMode:true });
+    const chips = chipsText(), refresh = (document.getElementById('headerLastUpdate')||{}).textContent || 'غير محدد بالمصدر';
+    s.addText(`عوامل التصفية: ${chips.length?chips.join('، '):'لا توجد (كل السجلات)'}   |   آخر تحديث للبيانات: ${refresh}`, { x:0.9, y:5.2, w:11.5, h:0.5, fontFace:FONT, fontSize:11, color:C.grey, align:'center', rtlMode:true });
+    s.addText(`ARRIVE  |  إدارة المراجعة التشغيلية  |  ${ctxLabel}`, { x:0.5, y:7.0, w:12.33, h:0.3, fontFace:FONT, fontSize:11, color:C.grey, align:'center', rtlMode:true });
+
+    /* 2) الملخص التنفيذي: كروت آخر شهر وجدول الأشهر */
+    s = base(`الملخص التنفيذي — ${lastN} ومقارنته بـ${n===2?prevN:'الأشهر السابقة'}`);
+    cardM(s, 9.0, 1.5, 3.45, 1.5, N(LS.n), `إجمالي الشكاوى في ${lastN}، مقابل ${N(PS.n)} في ${prevN}`, pillPct(LS.n, PS.n, true));
+    cardM(s, 5.4, 1.5, 3.45, 1.5, N(Math.round(LS.comp)), `إجمالي مبالغ التعويضات (ج.م) في ${lastN}، مقابل ${N(Math.round(PS.comp))} في ${prevN}`, pillPct(LS.comp, PS.comp, true), C.orange);
+    cardM(s, 1.8, 1.5, 3.45, 1.5, LS.n ? N1(accR(LS))+'%' : '—', `نسبة قبول التعويض في ${lastN}، مقابل ${PS.n?N1(accR(PS))+'%':'—'} في ${prevN}`, pillPts(accR(LS), accR(PS)));
+    const cellP = (v,t) => `${N(v)} (${pc(v,t)})`;
+    const body = [
+      ['تم قبول التعويض'].concat(SM.map(x=>cellP(x.acc,x.n))),
+      ['تم رفض التعويض'].concat(SM.map(x=>cellP(x.rej,x.n))),
+      ['قيد التحقيق (مفتوحة)'].concat(SM.map(x=>cellP(x.open,x.n)))
+    ];
+    if(SM.some(x=>x.other>0)) body.push(['حالات أخرى غير محسومة'].concat(SM.map(x=>cellP(Math.max(0,x.other),x.n))));
+    body.push(['إجمالي الشكاوى'].concat(SM.map(x=>N(x.n))));
+    body.push(['إجمالي مبالغ التعويضات (ج.م)'].concat(SM.map(x=>N(Math.round(x.comp)))));
+    table(s, ['الحالة'].concat(names), body, { x:0.9, y:3.15, w:11.54, rowH:0.34, fs:11, totalRow:true, colW:cw(3.5,11.54,n) });
+    insight(s, `في ${lastN}: ${cntShk(LS.n)} (${chgTxt(LS.n,PS.n)} مقارنة بـ${prevN})، وقُبل التعويض في ${cntShk(LS.acc)} بنسبة ${pc(LS.acc,LS.n)}، وبلغت التعويضات ${N(Math.round(LS.comp))} ج.م (${chgTxt(LS.comp,PS.comp)}).`, 6.05, 0.6);
+    note(s, 'النسبة بين القوسين من إجمالي شكاوى الشهر نفسه. المفتوحة = حالة «جارى» أو «التحقيق».', 6.68);
+
+    /* 3) تطور الشكاوى والتعويضات شهريًا */
+    s = base(`تطور الشكاوى والتعويضات — ${names.join(' · ')}`);
+    s.addShape(pptx.ShapeType.roundRect, { x:0.9, y:1.5, w:5.65, h:1.95, rectRadius:0.1, fill:{color:C.light}, line:{color:'CFE3EE', width:0.75} });
+    s.addShape(pptx.ShapeType.roundRect, { x:6.79, y:1.5, w:5.65, h:1.95, rectRadius:0.1, fill:{color:'FDF1E5'}, line:{color:'F6D7B8', width:0.75} });
+    s.addText('عدد الشكاوى', { x:0.9, y:1.52, w:5.65, h:0.28, fontFace:FONT, fontSize:12, bold:true, color:C.navy, align:'center', rtlMode:true });
+    s.addText('إجمالي مبالغ التعويضات (ج.م)', { x:6.79, y:1.52, w:5.65, h:0.28, fontFace:FONT, fontSize:12, bold:true, color:C.navy, align:'center', rtlMode:true });
+    barChart(s, names, [{name:'الشكاوى', values:SM.map(x=>x.n)}], { x:0.95, y:1.8, w:5.55, h:1.6, colors:[C.blue] });
+    barChart(s, names, [{name:'التعويضات', values:SM.map(x=>Math.round(x.comp))}], { x:6.84, y:1.8, w:5.55, h:1.6, colors:[C.orange] });
+    const dff = (a,b,f) => (a==null||b==null) ? '—' : `${sgn(a-b)}${f(Math.abs(a-b))}`;
+    const pts = (a,b) => (a==null||b==null) ? '—' : `${sgn(a-b)}${N1(Math.abs(a-b))} نقطة مئوية`;
+    table(s, ['المؤشر'].concat(names).concat([`التغيّر في ${lastN} عن ${prevN}`]), [
+      ['عدد الشكاوى'].concat(SM.map(x=>N(x.n))).concat([chgTxt(LS.n,PS.n)]),
+      ['مبالغ التعويضات (ج.م)'].concat(SM.map(x=>N(Math.round(x.comp)))).concat([chgTxt(LS.comp,PS.comp)]),
+      ['عدد الحالات المقبولة'].concat(SM.map(x=>N(x.acc))).concat([dff(LS.acc,PS.acc,N)]),
+      ['نسبة قبول التعويض'].concat(SM.map(x=>x.n?N1(accR(x))+'%':'—')).concat([pts(accR(LS),accR(PS))]),
+      ['عدد الحالات المفتوحة'].concat(SM.map(x=>N(x.open))).concat([dff(LS.open,PS.open,N)]),
+      ['متوسط زمن الحل (يوم)'].concat(SM.map(x=>x.avgRes==null?'—':N1(x.avgRes))).concat([dff(LS.avgRes,PS.avgRes,N1)]),
+      ['الالتزام بمهلة التحقيق'].concat(SM.map(x=>x.res.pct==null?'—':N1(x.res.pct)+'%')).concat([pts(LS.res.pct,PS.res.pct)])
+    ], { x:0.9, y:3.6, w:11.54, rowH:0.36, fs:11, colW:cw(3.0,11.54-2.2,n).concat([2.2]) });
+    note(s, 'الشهر حسب تاريخ إضافة الشكوى، مع بقية الفلاتر ودون فلتر الشهر والتاريخ.', 6.6);
+
+    /* 4) الأهداف مقابل الفعلي */
+    s = base('الأهداف مقابل الفعلي لكل شهر');
+    const g = (v, ok, extra) => v==null ? '—' : `${N1(v)}% ${extra||''} — ${ok?'محقق':'غير محقق'}`;
+    table(s, ['المؤشر','الهدف'].concat(names), [
+      ['نسبة قبول التعويض', `${ACCEPT_TARGET_PCT}% أو أكثر`].concat(SM.map(x=>{ const v = x.n?x.acc/x.n*100:null; return g(v, v!=null&&v>=ACCEPT_TARGET_PCT, `(${N(x.acc)} من ${N(x.n)})`); })),
+      ['نسبة الشكاوى المفتوحة', `أقل من ${PENDING_TARGET_PCT}%`].concat(SM.map(x=>{ const v = x.n?x.open/x.n*100:null; return g(v, v!=null&&v<=PENDING_TARGET_PCT, `(${N(x.open)} من ${N(x.n)})`); })),
+      [`الالتزام بمهلة التحقيق (${daysTxt(RES_SLA_TARGET_DAYS)})`, `${SLA_COMPLIANCE_MIN_PCT}% أو أكثر`].concat(SM.map(x=>g(x.res.pct, x.res.pct!=null&&x.res.pct>=SLA_COMPLIANCE_MIN_PCT, x.res.count?`(${N(x.res.ok)} من ${N(x.res.count)})`:''))),
+      [`الالتزام بمهلة تنفيذ التعويض (${daysTxt(COMP_SLA_TARGET_DAYS)})`, `${SLA_COMPLIANCE_MIN_PCT}% أو أكثر`].concat(SM.map(x=>g(x.cmpSla.pct, x.cmpSla.pct!=null&&x.cmpSla.pct>=SLA_COMPLIANCE_MIN_PCT, x.cmpSla.count?`(${N(x.cmpSla.ok)} من ${N(x.cmpSla.count)})`:'')))
+    ], { x:0.9, y:1.7, w:11.54, rowH:0.6, fs:11, colW:[2.8,1.6].concat(SM.map(()=>(11.54-4.4)/n)) });
+    note(s, 'الأهداف هي القيم المعتمدة حاليًا في لوحة المتابعة.', 4.9);
+
+    /* 5) المسؤولية المالية: كروت آخر شهر وجدول الأشهر */
+    { const bk = dimKeys(bearFn, 5, true, true);
+      if(bk.length){
+        s = base('المسؤولية المالية: التعويضات حسب الجهة المتحملة');
+        const cwid = 2.2, gp = 0.135;
+        bk.forEach((x,i)=>{ const cx = 12.44 - cwid - i*(cwid+gp), amt = sumCompensation(x.g[L]); cardM(s, cx, 1.5, cwid, 1.4, `${N(Math.round(amt))} ج`, `${x.k} — ${cntCase(x.g[L].length)}`, {text:pc(amt, LS.comp), color:C.orange}, C.blue, 20); });
+        const tot = rowsM.map(r=>r.filter(isCompensationCountable));
+        const cell = (rr) => `${N(Math.round(sumCompensation(rr)))} ج.م (${N(rr.length)} حالة)`;
+        table(s, ['الجهة المتحملة'].concat(names), bk.map(x=>[x.k].concat(x.g.map(cell))).concat([['الإجمالي'].concat(tot.map(cell))]), { x:0.9, y:3.1, w:11.54, rowH:0.4, fs:10.5, totalRow:true, colW:cw(3.2,11.54,n) });
+        const top2 = bk.slice(0,2).filter(x=>sumCompensation(x.g[L])>0);
+        insight(s, top2.length ? `في ${lastN}: ${top2.map(x=>`«${x.k}»`).join(' و')} ${top2.length===1?'تتحمل':'تتحملان'} ${pc(top2.reduce((t,x)=>t+sumCompensation(x.g[L]),0), LS.comp)} من التعويضات (${N(Math.round(top2.reduce((t,x)=>t+sumCompensation(x.g[L]),0)))} ج.م).` : 'لا توجد مبالغ تعويض مسجّلة في آخر شهر.', 6.05, 0.6);
+        note(s, 'الجدول يشمل الحالات ذات مبلغ التعويض المسجّل فقط، والترتيب حسب مبلغ آخر شهر.', 6.7);
+      }
+    }
+
+    /* 6/8/10) أعلى الأسباب والفروع والعملاء */
+    const dimSlide = (title, head1, keyFn, limit, what) => {
+      const keys2 = dimKeys(keyFn, limit, false, false);
+      if(!keys2.length) return;
+      const s2 = base(title);
+      clustered(s2, keys2, {});
+      table(s2, [head1].concat(names).concat([`قبول ${lastN}`]), keys2.map(x=>[x.k].concat(colsPct(x, SM.map(m=>m.n))).concat([x.g[L].length ? `${N1(x.g[L].filter(d=>compDecisionOf(d)==='accepted').length/x.g[L].length*100)}%` : '—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
+      const lead = keys2[0];
+      insight(s2, `أعلى ${what} في ${lastN} هو «${lead.k}» بعدد ${cntShk(lead.g[L].length)} (${pc(lead.g[L].length, LS.n)})${n>1?`، مقابل ${N(lead.g[L-1].length)} في ${prevN}`:''}.`, 5.4, 0.7);
+      note(s2, 'النسبة من إجمالي شكاوى الشهر نفسه، والترتيب حسب آخر شهر. نسبة القبول = الشكاوى المقبولة ÷ شكاوى البند في آخر شهر.', 6.2);
+    };
+    dimSlide('أكثر أسباب الشكاوى تكرارًا', 'السبب', rFn, 5, 'سبب');
+
+    /* 7) أسباب الشكاوى الأعلى تكلفة */
+    { const rk = dimKeys(rFn, 6, true, true).filter(x=>x.g.some(r=>sumCompensation(r)>0));
+      if(rk.length){
+        const s2 = base('أسباب الشكاوى الأعلى تكلفة');
+        clustered(s2, rk, {comp:true});
+        table(s2, ['السبب'].concat(names).concat([`متوسط التعويض ${lastN}`]), rk.map(x=>[x.k].concat(x.g.map(r=>N(Math.round(sumCompensation(r))))).concat([x.g[L].length?N(Math.round(sumCompensation(x.g[L])/x.g[L].length)):'—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
+        insight(s2, `أعلى سبب تكلفة في ${lastN} هو «${rk[0].k}» بمبلغ ${N(Math.round(sumCompensation(rk[0].g[L])))} ج.م (${pc(sumCompensation(rk[0].g[L]), LS.comp)} من إجمالي تعويضات الشهر).`, 5.4, 0.7);
+        note(s2, 'مبالغ التعويض بالجنيه، وتشمل الحالات ذات المبلغ المسجّل فقط. متوسط التعويض = المبلغ ÷ عدد الحالات ذات المبلغ.', 6.2);
+      }
+    }
+    dimSlide('أعلى الفروع في عدد الشكاوى', 'الفرع', bFn, 6, 'فرع');
+
+    /* 9) مؤشرات أداء الفروع */
+    { const bk = dimKeys(bFn, 8, false, false);
+      if(bk.length){
+        const s2 = base('مؤشرات أداء الفروع');
+        table(s2, ['الفرع'].concat(names.map(x=>`الشكاوى — ${x}`)).concat(names.map(x=>`قبول التعويض — ${x}`)).concat([`مفتوحة ${lastN}`]),
+          bk.map(x=>[x.k].concat(x.g.map(r=>N(r.length))).concat(x.g.map(r=>r.length?N1(r.filter(d=>compDecisionOf(d)==='accepted').length/r.length*100)+'%':'—')).concat([N(x.g[L].filter(isOpenRow).length)])),
+          { x:0.9, y:1.6, w:11.54, rowH:0.46, fs:10, colW:cw(1.9,11.54,2*n+1) });
+        const top = bk.slice().sort((a,b)=>sumCompensation(b.g[L])-sumCompensation(a.g[L]))[0];
+        insight(s2, sumCompensation(top.g[L])>0 ? `أعلى فرع في مبلغ التعويضات في ${lastN} هو «${top.k}» بمبلغ ${N(Math.round(sumCompensation(top.g[L])))} ج.م (${pc(sumCompensation(top.g[L]), LS.comp)} من الإجمالي).` : 'لا توجد مبالغ تعويض مسجّلة للفروع المعروضة في آخر شهر.', 5.9, 0.62);
+        note(s2, `أعلى ${ar3(bk.length,'','فرعين','فروع','فرعًا')} في عدد شكاوى ${lastN}. نسبة القبول من إجمالي شكاوى الفرع في الشهر نفسه.`, 6.6);
+      }
+    }
+    dimSlide('أعلى العملاء تقديمًا للشكاوى', 'العميل', cFn, 5, 'عميل');
+
+    /* 11) العملاء: قرارات القبول والرفض */
+    { const ck = dimKeys(cFn, 8, false, false);
+      if(ck.length){
+        const s2 = base('العملاء: قرارات القبول والرفض');
+        table(s2, ['العميل'].concat(names.map(x=>`الشكاوى — ${x}`)).concat(names.map(x=>`نسبة القبول — ${x}`)),
+          ck.map(x=>[x.k].concat(x.g.map(r=>N(r.length))).concat(x.g.map(r=>r.length?N1(r.filter(d=>compDecisionOf(d)==='accepted').length/r.length*100)+'%':'—'))),
+          { x:0.9, y:1.6, w:11.54, rowH:0.46, fs:10, colW:cw(2.6,11.54,2*n) });
+        insight(s2, `أعلى ${ar3(ck.length,'','عميلين','عملاء','عميلًا')} في ${lastN} يمثلون ${pc(ck.reduce((t,x)=>t+x.g[L].length,0), LS.n)} من إجمالي شكاوى الشهر.`, 5.9, 0.55);
+        note(s2, 'نسبة القبول = الشكاوى المقبولة ÷ عدد شكاوى العميل في الشهر نفسه.', 6.6);
+      }
+    }
+
+    /* 12) الالتزام بالمهل حسب الفرع */
+    { const bk = dimKeys(bFn, 8, false, false);
+      if(bk.length){
+        const s2 = base('الالتزام بالمهل حسب الفرع');
+        const cp = r => { const v = computeResolutionSlaCompliance(r); return v.pct==null ? '—' : `${N1(v.pct)}%`; };
+        const cc = r => { const v = computeCompensationSlaCompliance(r); return v.pct==null ? '—' : `${N1(v.pct)}%`; };
+        table(s2, ['الفرع'].concat(names.map(x=>`التحقيق — ${x}`)).concat(names.map(x=>`تنفيذ التعويض — ${x}`)),
+          bk.map(x=>[x.k].concat(x.g.map(cp)).concat(x.g.map(cc))), { x:0.9, y:1.6, w:11.54, rowH:0.46, fs:10, colW:cw(2.6,11.54,2*n) });
+        const lo = bk.map(x=>({k:x.k, v:computeResolutionSlaCompliance(x.g[L]).pct})).filter(x=>x.v!=null).sort((a,b)=>a.v-b.v)[0];
+        insight(s2, lo ? `أقل التزامًا بمهلة التحقيق في ${lastN} بين الفروع المعروضة: «${lo.k}» بنسبة ${N1(lo.v)}% (المطلوب ${SLA_COMPLIANCE_MIN_PCT}% أو أكثر).` : 'لا توجد بيانات كافية لحساب الالتزام بالمهلة.', 5.9, 0.62);
+        note(s2, `مهلة التحقيق ${daysTxt(RES_SLA_TARGET_DAYS)} ومهلة تنفيذ التعويض ${daysTxt(COMP_SLA_TARGET_DAYS)}. الالتزام = الحالات المنجزة خلال المهلة ÷ الحالات ذات التاريخين الصالحين.`, 6.6);
+      }
+    }
+
+    /* 13) جودة البيانات */
+    { const dq = r => [r.filter(d=>dayNum(d.date_added)==null).length, r.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length, r.filter(d=>isCompensationCountable(d) && UNK.includes(lbl(d.compensation_bearer))).length, r.filter(d=>UNK.includes(lbl(d.branch))).length, r.filter(d=>UNK.includes(lbl(d.classification))).length, r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length];
+      const DQ = rowsM.map(dq), labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض بدون جهة متحملة محددة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
+      if(DQ.some(v=>v.some(x=>x>0))){
+        const s2 = base('جودة البيانات');
+        table(s2, ['البند'].concat(names), labs.map((l,k)=>[l].concat(DQ.map((v,i)=>`${N(v[k])} (${pc(v[k],SM[i].n)})`))), { x:0.9, y:1.6, w:11.54, rowH:0.5, fs:11, colW:cw(4.4,11.54,n) });
+        note(s2, 'النسبة من إجمالي شكاوى الشهر نفسه. وجود ملاحظة لا يعني خطأ بالضرورة، لكنه يؤثر على دقة المؤشرات المرتبطة بها.', 5.3);
+      }
+    }
+
+    /* 14) قرارات مقترحة مبنية على آخر شهر */
+    if(rowsM[L].length) EXTRA.decisions(rowsM[L], LS);
+    thanks(`تقرير متابعة الشكاوى والتعويضات — ${names.join(' · ')}`);
+  }
+
   /* تحميل المكتبة عند أول استخدام: الملف المحلي أولًا ثم مصادر احتياطية */
   const LIB_URLS = ['pptxgen.bundle.js', 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', 'https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js'];
   const loadScript = src => new Promise(res=>{ const el = document.createElement('script'); el.src = src; el.onload = ()=>res(typeof PptxGenJS!=='undefined'); el.onerror = ()=>{ el.remove(); res(false); }; document.head.appendChild(el); });
@@ -7229,9 +7422,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       pptx.title = 'تقرير متابعة الشكاوى والتعويضات'; pptx.company = 'ARRIVE'; pptx.author = 'إدارة المراجعة التشغيلية';
       const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
       if(!cmp && !custom && !getFiltered().length){ alert('لا توجد بيانات متاحة وفقًا للفلاتر المحددة.'); return; }
-      if(custom){ buildCompare(kind, custom); } else if(cmp) buildCompare(kind); else buildSingle(kind);
+      if(custom && custom.months){ buildMonths(custom.months); } else if(custom){ buildCompare(kind, custom); } else if(cmp) buildCompare(kind); else buildSingle(kind);
       const stamp = new Date().toISOString().slice(0,10);
-      await pptx.writeFile({ fileName:`ARRIVE_Complaints_${custom?'BranchComparison':(cmp?'Comparison':'Deck')}_${DECK_PLANS[kind]?kind:'full'}_${stamp}.pptx` });
+      await pptx.writeFile({ fileName:`ARRIVE_Complaints_${custom?(custom.months?'MonthsComparison':'BranchComparison'):(cmp?'Comparison':'Deck')}_${DECK_PLANS[kind]?kind:'full'}_${stamp}.pptx` });
     }catch(e){ console.error(e); alert('تعذّر إعداد العرض التقديمي. أعد المحاولة بعد تحديث اللوحة.'); }
     finally{ if(btn){ btn.disabled = false; btn.innerHTML = old; } }
   }
@@ -7255,13 +7448,14 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;justify-content:flex-start;margin-top:12px';
     const brBtn = document.createElement('button'); brBtn.type='button'; brBtn.textContent = 'مقارنة فروع مختارة…'; brBtn.style.cssText = 'background:#fff;color:#0837C9;border:1px solid #0837C9;border-radius:8px;padding:9px 18px;font-weight:700;cursor:pointer;font-family:inherit';
     brBtn.addEventListener('click', ()=>{ ov.remove(); chooseBranches(); });
+    const mBtn = document.createElement('button'); mBtn.type='button'; mBtn.textContent = 'مقارنة أشهر…'; mBtn.style.cssText = brBtn.style.cssText; mBtn.addEventListener('click', ()=>{ ov.remove(); chooseMonths(); });
     const go = document.createElement('button'); go.type='button'; go.textContent = 'إنشاء العرض'; go.style.cssText = 'background:#0837C9;color:#fff;border:0;border-radius:8px;padding:9px 18px;font-weight:700;cursor:pointer;font-family:inherit';
     const cancel = document.createElement('button'); cancel.type='button'; cancel.textContent = 'إلغاء'; cancel.style.cssText = 'background:#fff;color:#123B61;border:1px solid #CFE3EE;border-radius:8px;padding:9px 18px;cursor:pointer;font-family:inherit';
     const close = ()=>ov.remove();
     go.addEventListener('click', ()=>{ close(); generate(sel); });
     cancel.addEventListener('click', close);
     ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
-    bar.appendChild(go); bar.appendChild(brBtn); bar.appendChild(cancel); box.appendChild(bar); ov.appendChild(box); document.body.appendChild(ov);
+    bar.appendChild(go); bar.appendChild(mBtn); bar.appendChild(brBtn); bar.appendChild(cancel); box.appendChild(bar); ov.appendChild(box); document.body.appendChild(ov);
   }
   /* مقارنة فروع مختارة: نافذة اختيار الفروع (من 2 إلى 6) */
   function overlay(id){
@@ -7298,12 +7492,38 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     cancel.addEventListener('click', ()=>ov.remove());
     bar.appendChild(go); bar.appendChild(cancel); box.appendChild(bar); document.body.appendChild(ov); upd();
   }
+  /* مقارنة أشهر: اختيار من 2 إلى 4 أشهر (الافتراضي: أشهر لوحات المقارنة إن وُجدت وإلا آخر 3 أشهر) */
+  function chooseMonths(){
+    if(document.getElementById('deckMonthOverlay')) return;
+    const g = groupBy(getFiltered({ignoreTime:true}).filter(d=>ym(d.date_added)), d=>ym(d.date_added));
+    const list = [...g.entries()].map(([k,a])=>({k, n:a.length})).sort((a,b)=>a.k<b.k?1:-1);
+    let pre = [];
+    if(typeof compareModeActive!=='undefined' && compareModeActive && getActiveCompareFields().includes('month')) pre = COMPARE_PANELS.map(sf=>{ const el = document.getElementById(fieldSelectId(sf,'month')); return el && el.value; }).filter(Boolean);
+    if(pre.length<2) pre = list.slice(0,3).map(x=>x.k);
+    const { ov, box } = overlay('deckMonthOverlay');
+    box.innerHTML = '<div style="font-size:18px;font-weight:700;color:#123B61;margin-bottom:4px">مقارنة أشهر</div><div style="font-size:12px;color:#526C80;margin-bottom:10px">اختر من 2 إلى 4 أشهر. كروت الشرائح لآخر شهر في المقارنة، والجداول تقارن كل الأشهر المختارة. تُطبَّق بقية الفلاتر الحالية.</div>';
+    if(list.length<2) box.innerHTML += '<div style="color:#D64545;margin:10px 0">لا يوجد شهران على الأقل ضمن الفلاتر الحالية.</div>';
+    const wrap = document.createElement('div'); wrap.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px';
+    const msg = document.createElement('div'); msg.style.cssText = 'font-size:12px;min-height:18px';
+    const boxes = list.map(x=>{ const lab = document.createElement('label'); lab.style.cssText = 'display:flex;gap:8px;align-items:center;border:1.5px solid #CFE3EE;border-radius:8px;padding:7px 10px;cursor:pointer;font-size:13px'; lab.innerHTML = `<input type="checkbox" value="${x.k}" ${pre.includes(x.k)?'checked':''}><span>${monthName(x.k)} <span style="color:#526C80">(${N(x.n)} شكوى)</span></span>`; wrap.appendChild(lab); return lab.querySelector('input'); });
+    const picked = () => boxes.filter(b=>b.checked).map(b=>b.value);
+    const upd = () => { const c = picked().length; msg.textContent = `المحدد: ${c} (من 2 إلى 4)`; msg.style.color = (c>=2&&c<=4)?'#526C80':'#D64545'; };
+    boxes.forEach(b=>b.addEventListener('change', ()=>{ if(picked().length>4) b.checked = false; upd(); }));
+    box.appendChild(wrap); box.appendChild(msg);
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;margin-top:12px';
+    const go = document.createElement('button'); go.type='button'; go.textContent = 'إنشاء عرض المقارنة'; go.style.cssText = btnCss(true);
+    const cancel = document.createElement('button'); cancel.type='button'; cancel.textContent = 'إلغاء'; cancel.style.cssText = btnCss(false);
+    go.addEventListener('click', ()=>{ const m = picked(); if(m.length<2||m.length>4){ upd(); return; } ov.remove(); generate('full', { months:m }); });
+    cancel.addEventListener('click', ()=>ov.remove());
+    bar.appendChild(go); bar.appendChild(cancel); box.appendChild(bar); document.body.appendChild(ov); upd();
+  }
   /* وضع المقارنة: اختيار بين مقارنة اللوحات ومقارنة فروع مختارة */
   function chooseCompareKind(){
     if(document.getElementById('deckCmpOverlay')) return;
     const { ov, box } = overlay('deckCmpOverlay');
     box.innerHTML = '<div style="font-size:18px;font-weight:700;color:#123B61;margin-bottom:10px">نوع عرض المقارنة</div>';
     const opt = (t, d, fn) => { const b = document.createElement('button'); b.type='button'; b.style.cssText = 'display:block;width:100%;text-align:right;border:1.5px solid #CFE3EE;background:#fff;border-radius:10px;padding:12px 14px;margin-bottom:8px;cursor:pointer;font-family:inherit'; b.innerHTML = `<b style="color:#123B61">${t}</b><div style="font-size:12px;color:#526C80;margin-top:3px">${d}</div>`; b.addEventListener('click', ()=>{ ov.remove(); fn(); }); box.appendChild(b); };
+    opt('مقارنة أشهر (بصيغة تقرير الشهر) — موصى به', 'كروت آخر شهر في المقارنة، وجداول ورسوم تقارن من 2 إلى 4 أشهر في كل شريحة.', chooseMonths);
     opt('مقارنة اللوحات الحالية', 'يقارن المجموعات المختارة في لوحات وضع المقارنة.', ()=>generate());
     opt('مقارنة فروع مختارة', 'تختار من 2 إلى 6 فروع ويُبنى العرض عليها مع مؤشرات أداء الفروع.', chooseBranches);
     document.body.appendChild(ov);
@@ -7312,7 +7532,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     const cmp = (typeof compareModeActive!=='undefined' && compareModeActive && typeof getFilteredForPanel==='function');
     if(cmp) chooseCompareKind(); else chooseKind();   // كل شريحة تقارن المجموعات
   });
-  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind, custom)=>{ pptx = new PptxGenJS(); pptx.layout="LAYOUT_WIDE"; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=="undefined" && compareModeActive); if(custom) buildCompare(kind, custom); else if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
+  window.ArriveDeck = { generate, chooseKind, plans: DECK_PLANS, ensureLib, _build: (kind, custom)=>{ if(custom && custom.months){ pptx = new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.rtlMode = true; buildMonths(custom.months); return pptx; } pptx = new PptxGenJS(); pptx.layout="LAYOUT_WIDE"; pptx.rtlMode = true; const cmp = (typeof compareModeActive!=="undefined" && compareModeActive); if(custom) buildCompare(kind, custom); else if(cmp) buildCompare(kind); else buildSingle(kind); return pptx; } };
 })();
 </script>
 
