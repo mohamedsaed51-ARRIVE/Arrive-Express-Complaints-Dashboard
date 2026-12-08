@@ -6804,7 +6804,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       const items = [
         ['شكاوى بدون تاريخ إضافة صالح', rows.filter(d=>dayNum(d.date_added)==null).length],
         ['شكاوى مقبولة التعويض بدون مبلغ مسجّل', rows.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length],
-        ['حالات تعويض بدون جهة متحملة محددة', rows.filter(d=>isCompensationCountable(d) && UNK.includes(lbl(d.compensation_bearer))).length],
+        ['حالات تعويض (بمبلغ أكبر من صفر) بدون جهة متحملة محددة', rows.filter(d=>isCompensationCountable(d) && d.compensation_amount>0 && UNK.includes(lbl(d.compensation_bearer))).length],
         ['شكاوى بدون فرع محدد', rows.filter(d=>UNK.includes(lbl(d.branch))).length],
         ['شكاوى بدون تصنيف سبب', rows.filter(d=>UNK.includes(lbl(d.classification))).length],
         ['شكاوى بدون تاريخ نتيجة تحقيق', rows.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length]
@@ -7188,11 +7188,11 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     { const dq = r => [
         r.filter(d=>dayNum(d.date_added)==null).length,
         r.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length,
-        r.filter(d=>isCompensationCountable(d) && UNK.includes(lbl(d.compensation_bearer))).length,
+        r.filter(d=>isCompensationCountable(d) && d.compensation_amount>0 && UNK.includes(lbl(d.compensation_bearer))).length,
         r.filter(d=>UNK.includes(lbl(d.branch))).length,
         r.filter(d=>UNK.includes(lbl(d.classification))).length,
         r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length ];
-      const labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض بدون جهة متحملة محددة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
+      const labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض (بمبلغ أكبر من صفر) بدون جهة متحملة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
       const DQ = rowsP.map(dq);
       if(DQ.some(v=>v.some(x=>x>0))){
       const s7 = base('مقارنة جودة البيانات');
@@ -7374,8 +7374,8 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     }
 
     /* 13) جودة البيانات */
-    { const dq = r => [r.filter(d=>dayNum(d.date_added)==null).length, r.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length, r.filter(d=>isCompensationCountable(d) && UNK.includes(lbl(d.compensation_bearer))).length, r.filter(d=>UNK.includes(lbl(d.branch))).length, r.filter(d=>UNK.includes(lbl(d.classification))).length, r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length];
-      const DQ = rowsM.map(dq), labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض بدون جهة متحملة محددة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
+    { const dq = r => [r.filter(d=>dayNum(d.date_added)==null).length, r.filter(d=>compDecisionOf(d)==='accepted' && !isCompensationCountable(d)).length, r.filter(d=>isCompensationCountable(d) && d.compensation_amount>0 && UNK.includes(lbl(d.compensation_bearer))).length, r.filter(d=>UNK.includes(lbl(d.branch))).length, r.filter(d=>UNK.includes(lbl(d.classification))).length, r.filter(d=>!isOpenRow(d) && dayNum(d.investigation_result_date)==null).length];
+      const DQ = rowsM.map(dq), labs = ['شكاوى بدون تاريخ إضافة صالح','مقبولة التعويض بدون مبلغ مسجّل','تعويض (بمبلغ أكبر من صفر) بدون جهة متحملة','بدون فرع محدد','بدون تصنيف سبب','بدون تاريخ نتيجة تحقيق'];
       if(DQ.some(v=>v.some(x=>x>0))){
         const s2 = base('جودة البيانات');
         table(s2, ['البند'].concat(names), labs.map((l,k)=>[l].concat(DQ.map((v,i)=>`${N(v[k])} (${pc(v[k],SM[i].n)})`))), { x:0.9, y:1.6, w:11.54, rowH:0.5, fs:11, colW:cw(4.4,11.54,n) });
