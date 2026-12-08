@@ -7388,6 +7388,106 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     thanks(`تقرير متابعة الشكاوى والتعويضات — ${names.join(' · ')}`);
   }
 
+  /* ---------- معاينة العرض قبل التصدير: تُرسم الشرائح كما بُنيت (نصوص وجداول ورسوم) ثم يُضغط «تصدير» من صفحة المعاينة ---------- */
+  const PV_W = 1280, PV_H = 720, PX = 96;   // مساحة الشريحة بالبكسل: 13.333 × 7.5 بوصة × 96
+  const pvEsc = t => String(t==null?'':t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pvCol = c => c ? '#'+String(c).replace('#','') : 'transparent';
+  const pvBox = o => `left:${o.x*PX}px;top:${o.y*PX}px;width:${o.w*PX}px;height:${o.h*PX}px`;
+  const pvJust = a => a==='left' ? 'flex-start' : a==='center' ? 'center' : 'flex-end';
+  const pvAlignV = v => (v==='top') ? 'flex-start' : (v==='bottom'||v==='b') ? 'flex-end' : 'center';
+  function pvText(o){
+    const op = Object.assign({}, o.options || {});
+    let txt = o.text;
+    if(Array.isArray(txt)){ const r0 = txt[0] || {}; Object.keys(r0.options||{}).forEach(k=>{ if(op[k]==null) op[k] = r0.options[k]; }); txt = txt.map(r=>r.text).join(''); }
+    const isShape = o.shape === 'rect' || o.shape === 'roundRect';
+    const fill = op.fill && op.fill.color ? pvCol(op.fill.color) : 'transparent';
+    const ln = op.line && op.line.color && op.line.width ? `${Math.max(1, op.line.width*96/72)}px solid ${pvCol(op.line.color)}` : 'none';
+    const radius = o.shape === 'roundRect' ? Math.round(((op.rectRadius==null?0.1:op.rectRadius))*PX) : 0;
+    let inner = '';
+    if(typeof txt === 'string' && txt){
+      const fs = (op.fontSize||18)*96/72;
+      inner = `<div style="width:100%;display:flex;justify-content:${pvJust(op.align)};text-align:${op.align||'right'};font-size:${fs}px;font-weight:${op.bold?700:400};color:${pvCol(op.color||'222222')};line-height:1.25;white-space:pre-wrap;direction:rtl;unicode-bidi:plaintext">${pvEsc(txt)}</div>`;
+    }
+    return `<div style="position:absolute;${pvBox(op)};display:flex;align-items:${pvAlignV(op.valign)};background:${fill};border:${ln};border-radius:${isShape||op.fill?radius:0}px;padding:${inner?'0 6px':0};box-sizing:border-box;overflow:hidden">${inner}</div>`;
+  }
+  const pvIn = v => v > 100 ? v/914400 : v;   // قيم الجدول بعد الإنشاء مخزّنة بالـEMU
+  function pvTable(o){
+    const op = Object.assign({}, o.options || {}); op.x = pvIn(op.x); op.y = pvIn(op.y); op.w = pvIn(op.w);
+    const widths = op.colW || [], rowH = (op.rowH||0.34)*PX;
+    const rows = o.arrTabRows.map(r=>`<tr style="height:${rowH}px">${r.map((c,i)=>{ const co = c.options || {}; const fs = (co.fontSize||12)*96/72; const bd = co.border && co.border[0] ? `1px solid ${pvCol(co.border[0].color)}` : '1px solid #ccc';
+      return `<td style="width:${(widths[i]||1)*PX}px;background:${co.fill&&co.fill.color?pvCol(co.fill.color):'#fff'};color:${pvCol(co.color||'222222')};font-weight:${co.bold?700:400};font-size:${fs}px;text-align:${co.align==='left'?'left':co.align==='right'?'right':'center'};border:${bd};padding:2px 6px;white-space:pre-line;direction:rtl;unicode-bidi:plaintext;vertical-align:middle">${pvEsc(c.text)}</td>`; }).join('')}</tr>`).join('');
+    return `<table style="position:absolute;left:${op.x*PX}px;top:${op.y*PX}px;width:${op.w*PX}px;border-collapse:collapse;table-layout:fixed;font-family:inherit"><tbody>${rows}</tbody></table>`;
+  }
+  function pvChart(o, sl){
+    const rel = ((sl && sl._relsChart) || []).find(r=>r.rId===o.chartRid) || {};
+    const op = o.options || {}, data = (rel.data || o.data || []), W = op.w*PX, H = op.h*PX;
+    let labels = (data[0] && data[0].labels) || []; if(Array.isArray(labels[0])) labels = labels[0]; const ns = data.length, cols = op.chartColors || ['#0837C9'];
+    const horiz = op.barDir === 'bar', legendH = (op.showLegend ? 26 : 0);
+    const maxV = Math.max(1, ...data.flatMap(s=>s.values.map(v=>+v||0)));
+    const padL = horiz ? Math.min(W*0.38, 150) : 8, padR = horiz ? 44 : 8, padT = horiz ? 6 : 22, padB = horiz ? 6 : 26;
+    const pw = W-padL-padR, ph = H-padT-padB-legendH, nc = Math.max(1, labels.length);
+    const fmt = v => v==null ? '' : Number(v).toLocaleString('en-US');
+    let g = '';
+    labels.forEach((lb,i)=>{
+      if(horiz){
+        const gh = ph/nc, bh = Math.min(26, gh*0.78/ns), top = padT + i*gh + (gh-bh*ns)/2;
+        g += `<text x="${padL-6}" y="${padT+i*gh+gh/2}" text-anchor="end" dominant-baseline="middle" font-size="12" fill="#222">${pvEsc(lb)}</text>`;
+        data.forEach((s,k)=>{ const v = +s.values[i]||0, bw = v/maxV*pw; g += `<rect x="${padL}" y="${top+k*bh}" width="${bw}" height="${bh-1.5}" fill="${pvCol(cols[k%cols.length])}"/><text x="${padL+bw+4}" y="${top+k*bh+bh/2}" dominant-baseline="middle" font-size="11" fill="#123B61">${v?fmt(v):''}</text>`; });
+      } else {
+        const gw = pw/nc, bw = Math.min(46, gw*0.78/ns), left = padL + i*gw + (gw-bw*ns)/2;
+        g += `<text x="${padL+i*gw+gw/2}" y="${H-legendH-8}" text-anchor="middle" font-size="12" fill="#222">${pvEsc(lb)}</text>`;
+        data.forEach((s,k)=>{ const v = +s.values[i]||0, bh = v/maxV*ph; g += `<rect x="${left+k*bw}" y="${padT+ph-bh}" width="${bw-1.5}" height="${bh}" fill="${pvCol(cols[k%cols.length])}"/><text x="${left+k*bw+bw/2}" y="${padT+ph-bh-4}" text-anchor="middle" font-size="11" fill="#123B61">${v?fmt(v):''}</text>`; });
+      }
+    });
+    if(op.showLegend){ let lx = W-8; data.forEach((s,k)=>{ const nm = pvEsc(s.name||''); g += `<rect x="${lx-12}" y="${H-18}" width="12" height="12" fill="${pvCol(cols[k%cols.length])}"/><text x="${lx-16}" y="${H-12}" text-anchor="end" dominant-baseline="middle" font-size="12" fill="#222">${nm}</text>`; lx -= 40 + nm.length*7; }); }
+    return `<svg style="position:absolute;left:${op.x*PX}px;top:${op.y*PX}px" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Cairo,Arial,sans-serif" direction="rtl">${g}</svg>`;
+  }
+  function pvSlide(sl, idx){
+    let html = '';
+    (sl._slideObjects||[]).forEach(o=>{
+      try{
+        if(o._type==='text') html += pvText(o);
+        else if(o._type==='table') html += pvTable(o);
+        else if(o._type==='chart') html += pvChart(o, sl);
+        else if(o._type==='image') html += `<img src="${LOGO}" style="position:absolute;${pvBox(o.options)};object-fit:contain" alt="">`;
+      }catch(e){ console.warn('preview object failed', e); }
+    });
+    return `<div class="dk-pv-slide-wrap"><div class="dk-pv-num">شريحة ${idx+1}</div><div class="dk-pv-frame"><div class="dk-pv-slide" style="width:${PV_W}px;height:${PV_H}px;background:#fff;position:absolute;left:0;top:0;direction:ltr;overflow:hidden;font-family:Cairo,Arial,sans-serif;transform-origin:top left">${html}</div></div></div>`;
+  }
+  async function showPreview(deck, fileName){
+    const old = document.getElementById('deckPreviewOverlay'); if(old) old.remove();
+    const ov = document.createElement('div'); ov.id = 'deckPreviewOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#EEF3F8;display:flex;flex-direction:column;direction:rtl;font-family:inherit';
+    const n = deck.slides.length;
+    ov.innerHTML = `<style>
+      #deckPreviewOverlay .dk-pv-bar{display:flex;align-items:center;gap:10px;padding:10px 18px;background:#123B61;color:#fff;flex-wrap:wrap}
+      #deckPreviewOverlay .dk-pv-bar b{font-size:16px;margin-inline-end:auto}
+      #deckPreviewOverlay .dk-pv-btn{border:0;border-radius:8px;padding:9px 20px;font-weight:700;cursor:pointer;font-family:inherit;font-size:14px}
+      #deckPreviewOverlay .dk-pv-body{flex:1;overflow:auto;padding:18px 0 40px}
+      #deckPreviewOverlay .dk-pv-slide-wrap{width:min(1100px,94vw);margin:0 auto 22px}
+      #deckPreviewOverlay .dk-pv-num{font-size:12px;color:#526C80;margin-bottom:4px}
+      #deckPreviewOverlay .dk-pv-frame{position:relative;width:100%;aspect-ratio:16/9;background:#fff;box-shadow:0 4px 18px rgba(18,59,97,.18);border-radius:6px;overflow:hidden}
+    </style>
+    <div class="dk-pv-bar"><b>معاينة العرض التقديمي — ${n} شريحة</b>
+      <button type="button" class="dk-pv-btn" id="dkPvExport" style="background:#00C7E6;color:#123B61"><i class="fa-solid fa-download"></i> تصدير (PowerPoint)</button>
+      <button type="button" class="dk-pv-btn" id="dkPvClose" style="background:#fff;color:#123B61">إغلاق</button></div>
+    <div class="dk-pv-body">${deck.slides.map(pvSlide).join('')}</div>`;
+    document.body.appendChild(ov);
+    const fit = () => ov.querySelectorAll('.dk-pv-frame').forEach(f=>{ const sl = f.firstElementChild; if(sl) sl.style.transform = `scale(${f.clientWidth/PV_W})`; });
+    fit(); requestAnimationFrame(fit); setTimeout(fit, 150); window.addEventListener('resize', fit);
+    if(window.ResizeObserver){ const ro = new ResizeObserver(fit); ov.querySelectorAll('.dk-pv-frame').forEach(f=>ro.observe(f)); }
+    const close = () => { window.removeEventListener('resize', fit); ov.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if(e.key==='Escape') close(); };
+    document.addEventListener('keydown', esc);
+    ov.querySelector('#dkPvClose').addEventListener('click', close);
+    const ex = ov.querySelector('#dkPvExport');
+    ex.addEventListener('click', async ()=>{
+      ex.disabled = true; const t = ex.innerHTML; ex.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ التصدير…';
+      try{ await deck.writeFile({ fileName }); }catch(e){ console.error(e); alert('تعذّر تصدير الملف. أعد المحاولة.'); }
+      finally{ ex.disabled = false; ex.innerHTML = t; }
+    });
+  }
+
   /* تحميل المكتبة عند أول استخدام: الملف المحلي أولًا ثم مصادر احتياطية */
   const LIB_URLS = ['pptxgen.bundle.js', 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', 'https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js'];
   const loadScript = src => new Promise(res=>{ const el = document.createElement('script'); el.src = src; el.onload = ()=>res(typeof PptxGenJS!=='undefined'); el.onerror = ()=>{ el.remove(); res(false); }; document.head.appendChild(el); });
@@ -7409,7 +7509,7 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       if(!cmp && !custom && !getFiltered().length){ alert('لا توجد بيانات متاحة وفقًا للفلاتر المحددة.'); return; }
       if(custom && custom.months){ buildMonths(custom.months); } else if(custom){ buildCompare(kind, custom); } else if(cmp) buildCompare(kind); else buildSingle(kind);
       const stamp = new Date().toISOString().slice(0,10);
-      await pptx.writeFile({ fileName:`ARRIVE_Complaints_${custom?(custom.months?'MonthsComparison':'BranchComparison'):(cmp?'Comparison':'Deck')}_${DECK_PLANS[kind]?kind:'full'}_${stamp}.pptx` });
+      await showPreview(pptx, `ARRIVE_Complaints_${custom?(custom.months?'MonthsComparison':'BranchComparison'):(cmp?'Comparison':'Deck')}_${DECK_PLANS[kind]?kind:'full'}_${stamp}.pptx`);
     }catch(e){ console.error(e); alert('تعذّر إعداد العرض التقديمي. أعد المحاولة بعد تحديث اللوحة.'); }
     finally{ if(btn){ btn.disabled = false; btn.innerHTML = old; } }
   }
