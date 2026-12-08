@@ -7250,6 +7250,8 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       return keys2.sort((a,b)=>v(b)-v(a) || t(b)-t(a)).slice(0,limit);
     };
     const bFn = d=>fixBr(lbl(d.branch)), rFn = d=>lbl(d.classification), cFn = d=>lbl(String(d.complainant||'').trim()), bearFn = d=>lbl(d.compensation_bearer);
+    // خلية نسبة القبول: النسبة في سطر وتحتها عدد المقبولة من إجمالي شكاوى البند في الشهر نفسه
+    const accCellM = r => { const a = r.filter(d=>compDecisionOf(d)==='accepted').length; return r.length ? `${N1(a/r.length*100)}%\n${N(a)} من ${N(r.length)}` : '—'; };
     const colsPct = (x, tot) => x.g.map((r,i)=>`${N(r.length)} (${pc(r.length,tot[i])})`);
     const clustered = (s, keys2, o) => barChart(s, keys2.map(x=>x.k), names.map((nm,i)=>({name:nm, values:keys2.map(k=>o.comp?Math.round(sumCompensation(k.g[i])):k.g[i].length)})), { x:0.9, y:1.5, w:5.4, h:3.7, dir:'bar', colors:MC, fmt:'#,##0;-#,##0;;' });
 
@@ -7303,17 +7305,6 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     ], { x:0.9, y:3.6, w:11.54, rowH:0.36, fs:11, colW:cw(3.0,11.54-2.2,n).concat([2.2]) });
     note(s, 'الشهر حسب تاريخ إضافة الشكوى، مع بقية الفلاتر ودون فلتر الشهر والتاريخ.', 6.6);
 
-    /* 4) الأهداف مقابل الفعلي */
-    s = base('الأهداف مقابل الفعلي لكل شهر');
-    const g = (v, ok, extra) => v==null ? '—' : `${N1(v)}% ${extra||''} — ${ok?'محقق':'غير محقق'}`;
-    table(s, ['المؤشر','الهدف'].concat(names), [
-      ['نسبة قبول التعويض', `${ACCEPT_TARGET_PCT}% أو أكثر`].concat(SM.map(x=>{ const v = x.n?x.acc/x.n*100:null; return g(v, v!=null&&v>=ACCEPT_TARGET_PCT, `(${N(x.acc)} من ${N(x.n)})`); })),
-      ['نسبة الشكاوى المفتوحة', `أقل من ${PENDING_TARGET_PCT}%`].concat(SM.map(x=>{ const v = x.n?x.open/x.n*100:null; return g(v, v!=null&&v<=PENDING_TARGET_PCT, `(${N(x.open)} من ${N(x.n)})`); })),
-      [`الالتزام بمهلة التحقيق (${daysTxt(RES_SLA_TARGET_DAYS)})`, `${SLA_COMPLIANCE_MIN_PCT}% أو أكثر`].concat(SM.map(x=>g(x.res.pct, x.res.pct!=null&&x.res.pct>=SLA_COMPLIANCE_MIN_PCT, x.res.count?`(${N(x.res.ok)} من ${N(x.res.count)})`:''))),
-      [`الالتزام بمهلة تنفيذ التعويض (${daysTxt(COMP_SLA_TARGET_DAYS)})`, `${SLA_COMPLIANCE_MIN_PCT}% أو أكثر`].concat(SM.map(x=>g(x.cmpSla.pct, x.cmpSla.pct!=null&&x.cmpSla.pct>=SLA_COMPLIANCE_MIN_PCT, x.cmpSla.count?`(${N(x.cmpSla.ok)} من ${N(x.cmpSla.count)})`:'')))
-    ], { x:0.9, y:1.7, w:11.54, rowH:0.6, fs:11, colW:[2.8,1.6].concat(SM.map(()=>(11.54-4.4)/n)) });
-    note(s, 'الأهداف هي القيم المعتمدة حاليًا في لوحة المتابعة.', 4.9);
-
     /* 5) المسؤولية المالية: كروت آخر شهر وجدول الأشهر */
     { const bk = dimKeys(bearFn, 5, true, true);
       if(bk.length){
@@ -7322,10 +7313,14 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
         bk.forEach((x,i)=>{ const cx = 12.44 - cwid - i*(cwid+gp), amt = sumCompensation(x.g[L]); cardM(s, cx, 1.5, cwid, 1.4, `${N(Math.round(amt))} ج`, `${x.k} — ${cntCase(x.g[L].length)}`, {text:pc(amt, LS.comp), color:C.orange}, C.blue, 20); });
         const tot = rowsM.map(r=>r.filter(isCompensationCountable));
         const cell = (rr) => `${N(Math.round(sumCompensation(rr)))} ج.م (${N(rr.length)} حالة)`;
-        table(s, ['الجهة المتحملة'].concat(names), bk.map(x=>[x.k].concat(x.g.map(cell))).concat([['الإجمالي'].concat(tot.map(cell))]), { x:0.9, y:3.1, w:11.54, rowH:0.4, fs:10.5, totalRow:true, colW:cw(3.2,11.54,n) });
+        const keySet = new Set(bk.map(x=>x.k));
+        const oth = tot.map(r=>r.filter(d=>!keySet.has(fixAr(bearFn(d)))));
+        const bodyB = bk.map(x=>[x.k].concat(x.g.map(cell)));
+        if(oth.some(r=>r.length)) bodyB.push(['جهات أخرى'].concat(oth.map(cell)));
+        table(s, ['الجهة المتحملة'].concat(names), bodyB.concat([['الإجمالي'].concat(tot.map(cell))]), { x:0.9, y:3.1, w:11.54, rowH:0.36, fs:10.5, totalRow:true, colW:cw(3.2,11.54,n) });
         const top2 = bk.slice(0,2).filter(x=>sumCompensation(x.g[L])>0);
         insight(s, top2.length ? `في ${lastN}: ${top2.map(x=>`«${x.k}»`).join(' و')} ${top2.length===1?'تتحمل':'تتحملان'} ${pc(top2.reduce((t,x)=>t+sumCompensation(x.g[L]),0), LS.comp)} من التعويضات (${N(Math.round(top2.reduce((t,x)=>t+sumCompensation(x.g[L]),0)))} ج.م).` : 'لا توجد مبالغ تعويض مسجّلة في آخر شهر.', 6.05, 0.6);
-        note(s, 'الجدول يشمل الحالات ذات مبلغ التعويض المسجّل فقط، والترتيب حسب مبلغ آخر شهر.', 6.7);
+        note(s, 'الجدول يشمل الحالات ذات مبلغ التعويض المسجّل فقط، والترتيب حسب مبلغ آخر شهر. «جهات أخرى» = كل الجهات غير المعروضة بالكروت.', 6.7);
       }
     }
 
@@ -7335,10 +7330,10 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       if(!keys2.length) return;
       const s2 = base(title);
       clustered(s2, keys2, {});
-      table(s2, [head1].concat(names).concat([`قبول ${lastN}`]), keys2.map(x=>[x.k].concat(colsPct(x, SM.map(m=>m.n))).concat([x.g[L].length ? `${N1(x.g[L].filter(d=>compDecisionOf(d)==='accepted').length/x.g[L].length*100)}%` : '—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
+      table(s2, [head1].concat(names.map(x=>`نسبة القبول — ${x}`)), keys2.map(x=>[x.k].concat(x.g.map(accCellM))), { x:6.5, y:1.55, w:5.94, rowH:0.62, fs:10, colW:cw(1.7,5.94,n) });
       const lead = keys2[0];
       insight(s2, `أعلى ${what} في ${lastN} هو «${lead.k}» بعدد ${cntShk(lead.g[L].length)} (${pc(lead.g[L].length, LS.n)})${n>1?`، مقابل ${cntShk(lead.g[L-1].length)} في ${prevN}`:''}.`, 5.4, 0.7);
-      note(s2, 'النسبة من إجمالي شكاوى الشهر نفسه، والترتيب حسب آخر شهر. نسبة القبول = الشكاوى المقبولة ÷ شكاوى البند في آخر شهر.', 6.2);
+      note(s2, 'نسبة القبول = الشكاوى بحالة «تم قبول التعويض» ÷ عدد شكاوى البند في الشهر نفسه، وتحتها عدد المقبولة من الإجمالي. الترتيب حسب آخر شهر، والرسم يعرض عدد الشكاوى.', 6.2);
     };
     dimSlide('أكثر أسباب الشكاوى تكرارًا', 'السبب', rFn, 5, 'سبب');
 
@@ -7347,9 +7342,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
       if(rk.length){
         const s2 = base('أسباب الشكاوى الأعلى تكلفة');
         clustered(s2, rk, {comp:true});
-        table(s2, ['السبب'].concat(names).concat([`متوسط التعويض ${lastN}`]), rk.map(x=>[x.k].concat(x.g.map(r=>N(Math.round(sumCompensation(r))))).concat([x.g[L].length?N(Math.round(sumCompensation(x.g[L])/x.g[L].length)):'—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
+        table(s2, ['السبب'].concat(names).concat([`متوسط التعويض ${lastN}`]), rk.map(x=>[x.k].concat(x.g.map((r,i)=>`${N(Math.round(sumCompensation(r)))} (${pc(sumCompensation(r), SM[i].comp)})`)).concat([x.g[L].length?N(Math.round(sumCompensation(x.g[L])/x.g[L].length)):'—'])), { x:6.5, y:1.55, w:5.94, rowH:0.5, fs:10, colW:cw(1.6,5.94,n+1) });
         insight(s2, `أعلى سبب تكلفة في ${lastN} هو «${rk[0].k}» بمبلغ ${N(Math.round(sumCompensation(rk[0].g[L])))} ج.م (${pc(sumCompensation(rk[0].g[L]), LS.comp)} من إجمالي تعويضات الشهر).`, 5.4, 0.7);
-        note(s2, 'مبالغ التعويض بالجنيه، وتشمل الحالات ذات المبلغ المسجّل فقط. متوسط التعويض = المبلغ ÷ عدد الحالات ذات المبلغ.', 6.2);
+        note(s2, 'مبالغ التعويض بالجنيه، وتشمل الحالات ذات المبلغ المسجّل فقط. متوسط التعويض = المبلغ ÷ عدد الحالات ذات المبلغ. النسبة بين القوسين من إجمالي مبلغ تعويضات الشهر نفسه.', 6.2);
       }
     }
     dimSlide('أعلى الفروع في عدد الشكاوى', 'الفرع', bFn, 6, 'فرع');
@@ -7372,25 +7367,9 @@ window.ArrivePolicy={open:openPolicy,POL,MAP,evalWith:(id,a)=>{cur=POL.find(p=>p
     { const ck = dimKeys(cFn, 8, false, false);
       if(ck.length){
         const s2 = base('العملاء: قرارات القبول والرفض');
-        table(s2, ['العميل'].concat(names.map(x=>`الشكاوى — ${x}`)).concat(names.map(x=>`نسبة القبول — ${x}`)),
-          ck.map(x=>[x.k].concat(x.g.map(r=>N(r.length))).concat(x.g.map(r=>r.length?N1(r.filter(d=>compDecisionOf(d)==='accepted').length/r.length*100)+'%':'—'))),
-          { x:0.9, y:1.6, w:11.54, rowH:0.46, fs:10, colW:cw(2.6,11.54,2*n) });
-        insight(s2, `أعلى ${ar3(ck.length,'','عميلين','عملاء','عميلًا')} في ${lastN} يمثلون ${pc(ck.reduce((t,x)=>t+x.g[L].length,0), LS.n)} من إجمالي شكاوى الشهر.`, 5.9, 0.55);
-        note(s2, 'نسبة القبول = الشكاوى المقبولة ÷ عدد شكاوى العميل في الشهر نفسه.', 6.6);
-      }
-    }
-
-    /* 12) الالتزام بالمهل حسب الفرع */
-    { const bk = dimKeys(bFn, 8, false, false);
-      if(bk.length){
-        const s2 = base('الالتزام بالمهل حسب الفرع');
-        const cp = r => { const v = computeResolutionSlaCompliance(r); return v.pct==null ? '—' : `${N1(v.pct)}%`; };
-        const cc = r => { const v = computeCompensationSlaCompliance(r); return v.pct==null ? '—' : `${N1(v.pct)}%`; };
-        table(s2, ['الفرع'].concat(names.map(x=>`التحقيق — ${x}`)).concat(names.map(x=>`تنفيذ التعويض — ${x}`)),
-          bk.map(x=>[x.k].concat(x.g.map(cp)).concat(x.g.map(cc))), { x:0.9, y:1.6, w:11.54, rowH:0.46, fs:10, colW:cw(2.6,11.54,2*n) });
-        const lo = bk.map(x=>({k:x.k, v:computeResolutionSlaCompliance(x.g[L]).pct})).filter(x=>x.v!=null).sort((a,b)=>a.v-b.v)[0];
-        insight(s2, lo ? `أقل التزامًا بمهلة التحقيق في ${lastN} بين الفروع المعروضة: «${lo.k}» بنسبة ${N1(lo.v)}% (المطلوب ${SLA_COMPLIANCE_MIN_PCT}% أو أكثر).` : 'لا توجد بيانات كافية لحساب الالتزام بالمهلة.', 5.9, 0.62);
-        note(s2, `مهلة التحقيق ${daysTxt(RES_SLA_TARGET_DAYS)} ومهلة تنفيذ التعويض ${daysTxt(COMP_SLA_TARGET_DAYS)}. الالتزام = الحالات المنجزة خلال المهلة ÷ الحالات ذات التاريخين الصالحين.`, 6.6);
+        table(s2, ['العميل'].concat(names.map(x=>`نسبة القبول — ${x}`)), ck.map(x=>[x.k].concat(x.g.map(accCellM))), { x:0.9, y:1.5, w:11.54, rowH:0.48, fs:10.5, colW:cw(3.2,11.54,n) });
+        insight(s2, `أعلى ${ar3(ck.length,'','عميلين','عملاء','عميلًا')} في ${lastN} يمثلون ${pc(ck.reduce((t,x)=>t+x.g[L].length,0), LS.n)} من إجمالي شكاوى الشهر.`, 6.0, 0.5);
+        note(s2, 'نسبة القبول = الشكاوى المقبولة ÷ عدد شكاوى العميل في الشهر نفسه، وتحتها عدد المقبولة من إجمالي شكاوى العميل.', 6.58);
       }
     }
 
